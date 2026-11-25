@@ -17,7 +17,7 @@ MATCH = "https://www.fotmob.com/match/{id}"
 
 
 def _next_data(html: str) -> dict:
-    m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html, re.S)
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
     if not m:
         raise ValueError("FotMob: Seitenaufbau hat sich geändert (__NEXT_DATA__ fehlt)")
     return json.loads(m.group(1))["props"]["pageProps"]

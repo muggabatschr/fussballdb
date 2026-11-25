@@ -320,8 +320,14 @@ def _run_results() -> str:
         n_ol = openligadb.ingest_season(s, CURRENT_SEASON)
     with session_scope() as s:
         n_fd, _ = football_data.ingest_season(s, CURRENT_SEASON)
-    with session_scope() as s:
-        n_us, _ = understat.ingest_season(s, CURRENT_SEASON)
+    try:
+        with session_scope() as s:
+            n_us, _ = understat.ingest_season(s, CURRENT_SEASON)
+    except Exception as exc:  # noqa: BLE001
+        # Understat war ab dem 31.10.2026 wochenlang im Wartungsmodus (HTML statt JSON). Ergebnisse kommen von
+        # OpenLigaDB, das Modell nimmt solange das xG von football-data (model/data.py, fill_xg_gaps).
+        return (f"OpenLigaDB {n_ol}, football-data {n_fd} Spiele. [Warnung] Understat nicht erreichbar "
+                f"({type(exc).__name__}), xG solange von football-data")
     return f"OpenLigaDB {n_ol}, football-data {n_fd}, Understat {n_us} Spiele"
 
 

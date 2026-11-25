@@ -98,7 +98,7 @@ def for_matches(competition: str, match_ids: list[int]) -> dict[int, dict[str, l
 
 def _listings(country: str) -> list[dict]:
     html = get_text(URL.format(country=country), headers=BROWSER_HEADERS)
-    m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html, re.S)
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
     if not m:
         raise ValueError("FotMob-TV-Programm: Seitenaufbau hat sich geändert (__NEXT_DATA__ fehlt)")
     fallback = json.loads(m.group(1))["props"]["pageProps"]["fallback"]

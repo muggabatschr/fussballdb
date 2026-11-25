@@ -75,7 +75,7 @@ lassen sich im Backtest prüfen.
 | [OpenLigaDB](https://www.openligadb.de) (`ucl`, `uel`) | Champions League ab 2024/25 und Europa League 2024/25: Spielplan und Ergebnisse |
 | Understat, fünf große Ligen | xG der Ligaspiele aus England, Spanien, Italien, Deutschland, Frankreich ab 2022/23 (für das CL-Modell) |
 | football-data.co.uk, 18 Ligen | Ligaergebnisse aus England, Spanien, Italien, Deutschland, Frankreich, Niederlande, Portugal, Belgien, Türkei, Schottland, Griechenland, Österreich, Schweiz, Dänemark, Norwegen, Schweden, Polen, Rumänien (für die Europa-Elo) |
-| [Understat](https://understat.com) | xG, npxG, xPts, PPDA, Deep, jeder Schuss mit xG, Kader je Spiel mit Minuten/xG/xA |
+| [Understat](https://understat.com) | xG, npxG, xPts, PPDA, Deep, jeder Schuss mit xG, Kader je Spiel mit Minuten/xG/xA. Fällt Understat aus (ab 31.10.2026 Wartungsseite), nimmt das Modell das xG von football-data (ab 2026/27, hochgerechnet mit dem Verhältnis beider Quellen, `model/data.py`); der Ergebnis-Schritt meldet das als Warnung statt als Fehler |
 | [Transfermarkt](https://www.transfermarkt.de) | aktuelle Verletzte und Kranke, Verletzungshistorie je Spieler, Kaderwerte zum 1. jedes Monats |
 | [FotMob](https://www.fotmob.com/de/tv-guide/de) | TV-Sender je Spiel von Bundesliga, 2. Bundesliga, DFB-Pokal und CL in Deutschland und Österreich (nächste 7 Tage), xG der Spiele in Champions League (ab 2024/25), 2. Liga und DFB-Pokal (ab 2022/23) |
 | [LiveOnSat](https://liveonsat.com) | Sky-Bundesliga-Kanalnummer je Bundesliga-Spiel (zweite Quelle zu FotMob, gilt für DE und AT) |
@@ -667,7 +667,10 @@ uv run fussballdb cl-prognosen
 
 Danach hält `fussballdb ensure` alles aktuell (Schritt „Champions League“). Für eine neue Saison muss
 das OpenLigaDB-Kürzel in `ingest/europe.py` (`EURO_COMPETITIONS`) ergänzt werden, neue Teilnehmer aus
-kleinen Ländern unter `CLUBS` und `OLDB_NAMES`. Der Import bricht bei unbekannten Namen mit einer klaren
+kleinen Ländern unter `CLUBS` und `OLDB_NAMES`. OpenLigaDB benennt Vereine teils nachträglich um, auch in
+alten Saisons („SK Puntigamer Sturm Graz“, „AFC Ajax“ im November 2026). Ein unbekannter Name wird deshalb
+automatisch einem bekannten zugeordnet, wenn er dessen Kern eindeutig enthält (ohne Kürzel wie FC/SK, ohne
+Akzente), und als Alias gemerkt. Nur wenn das nicht eindeutig klappt, bricht der Import mit einer klaren
 Meldung ab.
 
 ## 2. Bundesliga und DFB-Pokal
@@ -1279,6 +1282,9 @@ Was in welcher Reihenfolge entstanden ist und warum.
     **Alternativtipp** mit eigener Begründung in Web-App und MCP und wird live geprüft.
 39. **Kickbase: aktuelle Elf, Budget und Tauschvorschläge**: gesetzte Elf aus Kickbase neben der besten Elf,
     Verkaufskandidaten mit Position und passendem Kauf, auch mit Formationswechsel.
+40. **Ausfälle von Quellen abgefangen**: CL-Import stand zwei Wochen wegen nachträglich umbenannter Vereine bei
+    OpenLigaDB (jetzt automatische Zuordnung), FotMob-Importe wegen eines neuen Attributs am Daten-Tag, BL-xG
+    fehlte wegen der Understat-Wartung (jetzt Ersatz von football-data).
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

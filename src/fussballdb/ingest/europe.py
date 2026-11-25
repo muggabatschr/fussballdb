@@ -161,6 +161,7 @@ OLDB_NAMES: dict[str, int] = {
     "Paris St. Germain": 583, "Paris Saint-Germain": 583, "RB Leipzig": 23826, "Real Madrid": 418,
     "Roter Stern Belgrad": 159, "Schachtjor Donezk": 660, "Shakhtar Donetsk": 660, "Slovan Bratislava": 540,
     "Sparta Prag": 197, "Sporting CP": 336, "Stade Brest": 3911, "Sturm Graz": 122, "VfB Stuttgart": 79,
+    "SK Puntigamer Sturm Graz": 122, "AFC Ajax": 610,  # im November 2026 nachträglich so umbenannt
     "Ajax Amsterdam": 610, "Athletic Club": 621, "Chelsea FC": 631, "Eintracht Frankfurt": 24,
     "FC Kopenhagen": 190, "FC Villareal": 1050, "Villarreal CF": 1050, "FK Bodö/Glimt": 501,
     "FK Kairat": 10482, "Galatasaray Istanbul": 141, "Newcastle United FC": 762, "Olympiakos Piräus": 683,
@@ -220,6 +221,15 @@ def _norm(name: str) -> str:
     return " ".join(t for t in s.split() if t not in COMMON)
 
 
+_GENERIC = {"fc", "sk", "sc", "fk", "afc", "cf", "ac", "as", "ssc", "if", "bsc", "rc", "sv", "club", "de"}
+
+
+def _core(name: str) -> frozenset[str]:
+    """Wörter eines Vereinsnamens ohne Kürzel wie FC/SK, kleingeschrieben und ohne Akzente."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", plain) if w not in _GENERIC and len(w) > 1)
+
+
 class EuTeams:
     """Löst Namen der Quellen in eu_team-IDs auf und legt Ligateams bei Bedarf an."""
 
@@ -254,11 +264,24 @@ class EuTeams:
         return self.by_alias[key]
 
     def oldb(self, name: str) -> int:
-        team_id = self.by_alias.get(("oldb", name.strip()))
+        """Verein nach dem Namen bei OpenLigaDB. OpenLigaDB benennt Vereine teils nachträglich um, auch in alten
+        Saisons (Sponsor im Namen, "AFC Ajax" statt "Ajax Amsterdam"). Ein unbekannter Name wird deshalb einem
+        bekannten zugeordnet, wenn er dessen Kern eindeutig enthält (oder umgekehrt), und als Alias gemerkt."""
+        name = name.strip()
+        team_id = self.by_alias.get(("oldb", name))
         if team_id is None:
-            raise ValueError(f"Unbekannter Europapokal-Verein bei OpenLigaDB: {name!r}. In ingest/europe.py "
-                             "unter OLDB_NAMES (und CLUBS) eintragen.")
+            team_id = self._guess(name)
+            if team_id is None:
+                raise ValueError(f"Unbekannter Europapokal-Verein bei OpenLigaDB: {name!r}. In ingest/europe.py "
+                                 "unter OLDB_NAMES (und CLUBS) eintragen.")
+            self._alias("oldb", name, team_id)
         return team_id
+
+    def _guess(self, name: str) -> int | None:
+        new = _core(name)
+        hits = {tid for (src, alias), tid in self.by_alias.items() if src == "oldb"
+                and (core := _core(alias)) and (core <= new or new <= core)}
+        return hits.pop() if len(hits) == 1 else None
 
     def de(self, name: str, comp: str) -> int:
         """Deutscher Verein von OpenLigaDB (2./3. Liga, Pokal): Europapokal-Teilnehmer über OLDB_NAMES, frühere

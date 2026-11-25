@@ -11,7 +11,7 @@ MATCHES_SQL = text(
            m.home_team_id AS home_id, m.away_team_id AS away_id,
            ht.name AS home, at.name AS away,
            m.home_goals AS hg, m.away_goals AS ag, m.finished,
-           hs.xg AS hxg, as_.xg AS axg
+           hs.xg AS hxg, as_.xg AS axg, hs.xg_fd AS hxg_fd, as_.xg_fd AS axg_fd
     FROM match m
     JOIN season s ON s.id = m.season_id
     JOIN team ht ON ht.id = m.home_team_id
@@ -36,7 +36,24 @@ def load_matches(first_season: int = MODEL_FIRST_SEASON) -> pd.DataFrame:
     first_season kleiner nur für Tests wie compare_elo_history)."""
     df = pd.read_sql(MATCHES_SQL, engine, params={"first": first_season})
     df["kickoff"] = pd.to_datetime(df["kickoff"], utc=True)
-    return df
+    return fill_xg_gaps(df)
+
+
+def fill_xg_gaps(df: pd.DataFrame) -> pd.DataFrame:
+    """Fehlt das xG von Understat (Ausfall ab dem 31.10.2026), das xG von football-data einsetzen (erst ab
+    2026/27), hochgerechnet mit dem Verhältnis beider Quellen auf den Spielen, für die es beide gibt
+    (football-data liegt rund 6 % tiefer, Korrelation 0,87–0,98 je Spieltag). Ohne beides bleibt es leer und
+    das Modell nimmt die Tore. Spalte xg_ersatz markiert die aufgefüllten Spiele."""
+    both = df[["hxg", "axg", "hxg_fd", "axg_fd"]].notna().all(axis=1)
+    df["xg_ersatz"] = False
+    if both.any():
+        ratio = (df.loc[both, "hxg"].sum() + df.loc[both, "axg"].sum()) / (
+            df.loc[both, "hxg_fd"].sum() + df.loc[both, "axg_fd"].sum())
+        gap = df["hxg"].isna() & df["axg"].isna() & df["hxg_fd"].notna() & df["axg_fd"].notna()
+        df.loc[gap, "hxg"] = df.loc[gap, "hxg_fd"] * ratio
+        df.loc[gap, "axg"] = df.loc[gap, "axg_fd"] * ratio
+        df.loc[gap, "xg_ersatz"] = True
+    return df.drop(columns=["hxg_fd", "axg_fd"])
 
 
 def load_market() -> pd.DataFrame:
