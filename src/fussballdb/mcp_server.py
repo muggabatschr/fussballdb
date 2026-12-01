@@ -34,6 +34,9 @@ Ballbesitz der letzten 10 Spiele eingerechnet).
 - Tipps hängen von der Punkteregel der Kicktipp-Tipprunde ab: `tipprunden` listet die Runden, `spieltag` mit
   `tipprunde` liefert Tipps und Punkte nach ihrer Regel; ohne Angabe gilt die Standardrunde.
 - Spielverläufe und Zusammenfassungen: Werkzeug `spielberichte` (Bundesliga ab 2014/15).
+- Wer in einem Team gerade in Form ist (FotMob-Noten, Tore, Vorlagen, Kickbase-Punkte): Werkzeug `spielerform`.
+- Momentum (wer wann Druck gemacht hat), Spielstatistik und Formation eines einzelnen Spiels: Werkzeug
+  `spieldetails` (alle Wettbewerbe, Momentum laut FotMob ab 2023/24).
 - Was die Presse und die Lokalzeitungen aktuell über einen Verein schreiben: Werkzeug `nachrichten` (nur
   Überschriften mit Link, nichts dazuerfinden).
 - Anreise zum Spiel: Werkzeug `anreise` (Google-Maps-Link mit Bus und Bahn, Ankunft eine Stunde vor dem
@@ -186,6 +189,37 @@ def champions_league(saison: int | None = None, runde: int | None = None) -> str
 
     try:
         return json.dumps(run(), default=str, ensure_ascii=False)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(annotations=READ_ONLY)
+def spieldetails(team: str, gegner: str | None = None, wettbewerb: str | None = None, saison: int | None = None) -> str:
+    """Ein gespieltes oder laufendes Spiel im Detail: Ergebnis, Spielstatistik (xG, Schüsse, Ballbesitz,
+    Zweikämpfe, Laufleistung …), Momentum laut FotMob je Viertelstunde (mittel > 0 = Heimteam drückt, Werte
+    -100 bis 100), Tore und Platzverweise mit Minute, Formationen. Ohne gegner das jüngste Spiel des Teams.
+    wettbewerb: BL, D2, CL, DFB oder BRA (ohne Angabe alle), saison = Startjahr. Link zur Spielseite mit der
+    Momentum-Grafik: http://localhost:3010 plus link."""
+    from fussballdb.api import find_match
+
+    try:
+        r = find_match(team, gegner, wettbewerb, saison)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    base = {"BL": "", "D2": "/2bl", "CL": "/cl", "DFB": "/pokal", "BRA": "/brasilien"}[r["wettbewerb"]]
+    return json.dumps({**r["zusammenfassung"], "link": f"{base}/spiel/{r['match_id']}"}, default=str, ensure_ascii=False)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def spielerform(team: str, spiele: int = 5) -> str:
+    """Formstärkste Spieler eines Teams aus den letzten Spielen über alle Wettbewerbe: FotMob-Note (0–10) im
+    Schnitt und je Spiel (älteste zuerst), Position, Einsätze, Minuten, Tore, Vorlagen, dazu Kickbase-Punkte je
+    Einsatz und xG/xA (nur Bundesliga, soweit vorhanden). Sortiert nach Note; wenig_einsaetze = zu selten gespielt.
+    Auch für 2. Liga, CL-Gegner und Brasilien (ohne Kickbase)."""
+    from fussballdb.api import player_form
+
+    try:
+        return json.dumps(player_form(team, spiele), default=str, ensure_ascii=False)
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
 

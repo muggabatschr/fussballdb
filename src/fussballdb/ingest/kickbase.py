@@ -171,13 +171,40 @@ def _team_map(session: Session) -> dict[int, int]:
 
 
 def _match_lookup(session: Session) -> dict:
-    """(Berliner Datum, Heimtore, Gasttore) -> Liste von match_id, um Kickbase-Spiele zuzuordnen."""
+    """(Berliner Datum, Team-ID) -> (match_id, Heimtore, Gasttore), um Kickbase-Spiele zuzuordnen. Früher nur über
+    Datum und Ergebnis: das war bei zwei gleichen Ergebnissen am selben Tag mehrdeutig und vor dem Ergebnis-Import
+    leer."""
     rows = session.execute(text(
-        "SELECT id, (kickoff AT TIME ZONE 'Europe/Berlin')::date, home_goals, away_goals FROM match WHERE finished")).all()
+        "SELECT id, (kickoff AT TIME ZONE 'Europe/Berlin')::date, home_team_id, away_team_id, home_goals, away_goals "
+        "FROM match")).all()
     out: dict = {}
-    for mid, d, hg, ag in rows:
-        out.setdefault((d, hg, ag), []).append(mid)
+    for mid, d, h, a, hg, ag in rows:
+        out[(d, h)] = out[(d, a)] = (mid, hg, ag)
     return out
+
+
+def _match_for(matches: dict, day, team_id: int, t1g, t2g) -> int | None:
+    """Spiel des aktuellen Vereins an dem Tag; passt das Ergebnis nicht (Spieler damals bei einem anderen Verein),
+    keins. Ohne Ergebnis in der Datenbank zählt der Tag allein."""
+    hit = matches.get((day, team_id))
+    if not hit:
+        return None
+    mid, hg, ag = hit
+    return mid if hg is None or (hg, ag) == (t1g, t2g) else None
+
+
+def link_points(session: Session) -> int:
+    """Kickbase-Punkte ohne Spiel nachträglich über Datum und Verein des Spielers zuordnen, nur in der laufenden
+    Saison (davor kann der Spieler bei einem anderen Verein gewesen sein)."""
+    from fussballdb.maintenance import CURRENT_SEASON
+
+    return session.execute(text("""
+        UPDATE kb_points p SET match_id = m.id
+        FROM kb_player k, match m JOIN season s ON s.id = m.season_id
+        WHERE p.match_id IS NULL AND k.kb_id = p.kb_id AND k.team_id IS NOT NULL AND s.start_year = :season
+          AND (m.home_team_id = k.team_id OR m.away_team_id = k.team_id)
+          AND (m.kickoff AT TIME ZONE 'Europe/Berlin')::date = (p.kickoff AT TIME ZONE 'Europe/Berlin')::date"""),
+        {"season": CURRENT_SEASON}).rowcount
 
 
 def ingest_players(session: Session, history: bool = True, mv_days: int = 365, progress=None) -> dict:
@@ -222,9 +249,8 @@ def ingest_players(session: Session, history: bool = True, mv_days: int = 365, p
                             continue
                         kickoff = datetime.fromisoformat(m["md"].replace("Z", "+00:00"))
                         day = kickoff.astimezone(BERLIN).date()
-                        cands = matches.get((day, m.get("t1g"), m.get("t2g"))) or []
                         minutes = int(re.sub(r"\D", "", str(m.get("mp", "0"))) or 0)
-                        rows.append({"kb_id": kb_id, "kickoff": kickoff, "match_id": cands[0] if len(cands) == 1 else None,
+                        rows.append({"kb_id": kb_id, "kickoff": kickoff, "match_id": _match_for(matches, day, team_id, m.get("t1g"), m.get("t2g")),
                                      "season": season.get("ti", ""), "matchday": m.get("day", 0),
                                      "points": int(m["p"]), "minutes": minutes})
                 time.sleep(DELAY)
@@ -239,6 +265,7 @@ def ingest_players(session: Session, history: bool = True, mv_days: int = 365, p
             session.commit()
         if progress:
             progress(kb_tid, len(roster))
+    stats["nachgetragen"] = link_points(session)
     return stats
 
 

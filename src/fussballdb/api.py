@@ -743,6 +743,221 @@ def comp_match_detail(comp: str, match_id: int):
     }
 
 
+MATCH_COMPS = ("BL", "D2", "CL", "DFB", "BRA")
+PHASES = ("1.–15.", "16.–30.", "31.–45.", "46.–60.", "61.–75.", "76.–90.")
+
+
+def _eu_team_ids(name: str) -> set[int]:
+    """Europapokal-/2.-Liga-/Brasilien-Teams zu einem Namen: Teil des Namens oder Alias, dazu der offizielle Name,
+    falls der Bundesliga-Abgleich ihn kennt (BVB -> Borussia Dortmund), und Kernnamen ohne FC, SK, AC …"""
+    from fussballdb.ingest.europe import _core
+
+    names = {name}
+    bl = toolbox.teams.find(name)
+    if bl is not None:
+        names |= {r["name"] for r in _rows("SELECT name FROM team WHERE id = :t", t=bl)}
+    ids: set[int] = set()
+    for n in names:
+        ids |= {r["id"] for r in _rows(
+            """SELECT t.id FROM eu_team t LEFT JOIN eu_team_alias a ON a.team_id = t.id
+               WHERE t.name ILIKE :q OR a.alias ILIKE :q""", q=f"%{n}%")}
+    if not ids:
+        cores = [_core(n) for n in names if _core(n)]
+        for r in _rows("SELECT id, name FROM eu_team"):
+            if any(c <= _core(r["name"]) for c in cores):
+                ids.add(r["id"])
+    return ids
+
+
+def _momentum_phases(momentum: list | None) -> list[dict] | None:
+    """Momentum je Viertelstunde: Mittelwert (> 0 = Heimteam drückt) und wer vorne lag."""
+    if not momentum:
+        return None
+    buckets: list[list[float]] = [[] for _ in PHASES]
+    for minute, value in momentum:
+        if minute >= 1:
+            buckets[min(5, int((minute - 1) // 15))].append(value)
+    out = []
+    for label, vals in zip(PHASES, buckets):
+        if vals:
+            avg = sum(vals) / len(vals)
+            out.append({"minuten": label, "mittel": round(avg),
+                        "drueckt": "Heim" if avg > 10 else "Gast" if avg < -10 else "ausgeglichen"})
+    return out
+
+
+@app.get("/spiel/suche")
+def find_match(team: str, gegner: str | None = None, wettbewerb: str | None = None, saison: int | None = None):
+    """Das jüngste angepfiffene Spiel eines Teams (optional gegen einen Gegner, in einem Wettbewerb und einer
+    Saison) in Bundesliga, 2. Liga, CL, DFB-Pokal oder Brasilien. Liefert Wettbewerb, Spiel-ID und eine knappe
+    Zusammenfassung (Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise)."""
+    comps = [wettbewerb.upper()] if wettbewerb else list(MATCH_COMPS)
+    if any(c not in MATCH_COMPS for c in comps):
+        raise ValueError(f"Wettbewerb {wettbewerb!r} gibt es nicht, möglich: {', '.join(MATCH_COMPS)}.")
+    found = []
+    if "BL" in comps and toolbox.teams.find(team) is not None:
+        t = toolbox._team(team)
+        o = toolbox._team(gegner) if gegner and toolbox.teams.find(gegner) is not None else None
+        if not gegner or o is not None:
+            found += [{"wettbewerb": "BL", **r} for r in _rows(
+                """SELECT m.id AS match_id, m.kickoff FROM match m JOIN season s ON s.id = m.season_id
+                   WHERE m.kickoff <= now() AND (m.home_team_id = :t OR m.away_team_id = :t)
+                     AND (CAST(:o AS int) IS NULL OR m.home_team_id = :o OR m.away_team_id = :o)
+                     AND (CAST(:s AS int) IS NULL OR s.start_year = :s)
+                   ORDER BY m.kickoff DESC LIMIT 1""", t=t, o=o, s=saison)]
+    eu = [c for c in comps if c != "BL"]
+    if eu:
+        t_ids = _eu_team_ids(team)
+        o_ids = _eu_team_ids(gegner) if gegner else None
+        if t_ids and (o_ids is None or o_ids):
+            found += [{"wettbewerb": r.pop("competition"), **r} for r in _rows(
+                """SELECT m.competition, m.id AS match_id, m.kickoff FROM eu_match m
+                   WHERE m.competition = ANY(:c) AND m.kickoff <= now()
+                     AND (m.home_id = ANY(:t) OR m.away_id = ANY(:t))
+                     AND (CAST(:has_o AS boolean) IS FALSE OR m.home_id = ANY(:o) OR m.away_id = ANY(:o))
+                     AND (CAST(:s AS int) IS NULL OR m.season = :s)
+                   ORDER BY m.kickoff DESC LIMIT 1""",
+                c=eu, t=list(t_ids), o=list(o_ids or [0]), has_o=o_ids is not None, s=saison)]
+    if not found:
+        vs = f" gegen {gegner}" if gegner else ""
+        raise ValueError(f"Kein angepfiffenes Spiel von {team}{vs} gefunden.")
+    hit = max(found, key=lambda r: r["kickoff"])
+    comp, mid = hit["wettbewerb"], hit["match_id"]
+    d = match_detail(mid) if comp == "BL" else comp_match_detail(comp, mid)
+    g, page = d["game"], d.get("spielfeld") or {}
+    pick = ("goals", "xg", "shots", "shots_on_target", "big_chances", "corners", "possession", "ppda", "fouls",
+            "yellow_cards", "red_cards", "distance_km", "pass_pct", "duels_won_pct")
+    stats = d.get("statistik")
+    return {
+        "wettbewerb": comp, "match_id": mid,
+        "zusammenfassung": {
+            "wettbewerb": d["wettbewerb"], "anpfiff": g["kickoff"], "heim": g["home"], "gast": g["away"],
+            "ergebnis": None if g.get("home_goals") is None else f"{g['home_goals']}:{g['away_goals']}",
+            "beendet": g.get("finished"),
+            "statistik": {side: {k: v for k, v in (stats[side] or {}).items() if k in pick and v is not None}
+                          for side in ("home", "away")} if stats else None,
+            "momentum_je_viertelstunde": _momentum_phases(page.get("momentum")),
+            "ereignisse": [{"minute": e["minute"] + (e.get("nachspiel") or 0), "team": g["home"] if e["heim"] else g["away"],
+                            "art": e["art"], "spieler": e["spieler"], "stand": e.get("stand")}
+                           for e in page.get("ereignisse") or []],
+            "formation": {side: (page["aufstellung"][side] or {}).get("formation")
+                          for side in ("home", "away")} if page.get("aufstellung") else None,
+        },
+    }
+
+
+KB_POS = {1: "TW", 2: "ABW", 3: "MF", 4: "ST"}
+
+
+def _played_minutes(p: dict, started: bool) -> int:
+    if started:
+        return min(90, p["raus"]) if p.get("raus") else 90
+    return max(1, 90 - p["rein"]) if p.get("rein") else 0
+
+
+@app.get("/spieler/form")
+def player_form(team: str, spiele: int = 5):
+    """Formstärkste Spieler eines Teams in seinen letzten `spiele` gespielten Spielen über alle Wettbewerbe mit
+    FotMob-Aufstellung (Bundesliga, 2. Liga, CL, DFB-Pokal, Brasilien). Je Spieler: Schnitt der FotMob-Note (0–10),
+    Note je Spiel, Einsätze, Minuten, Tore, Vorlagen, dazu Kickbase-Punkte im Schnitt und xG/xA laut Understat
+    (beides nur Bundesliga, soweit vorhanden). Sortiert nach der Note; wer in weniger als der Hälfte der Spiele
+    (mindestens 2) dabei war, steht hinten mit wenig_einsaetze."""
+    spiele = max(1, min(15, spiele))
+    t = toolbox.teams.find(team)
+    games = []
+    if t is not None:
+        games += [{**r, "competition": "BL"} for r in _rows(
+            """SELECT p.match_id, m.kickoff, m.home_team_id = :t AS heim, m.home_goals, m.away_goals, p.lineup
+               FROM match_page p JOIN match m ON m.id = p.match_id
+               WHERE p.competition = 'BL' AND m.finished AND p.lineup IS NOT NULL
+                 AND (m.home_team_id = :t OR m.away_team_id = :t)
+               ORDER BY m.kickoff DESC LIMIT :n""", t=t, n=spiele)]
+    eu = list(_eu_team_ids(team))
+    if eu:
+        games += _rows(
+            """SELECT p.competition, p.match_id, m.kickoff, m.home_id = ANY(:e) AS heim, m.home_goals, m.away_goals,
+                      p.lineup
+               FROM match_page p JOIN eu_match m ON m.id = p.match_id AND m.competition = p.competition
+               WHERE p.competition <> 'BL' AND m.finished AND p.lineup IS NOT NULL
+                 AND (m.home_id = ANY(:e) OR m.away_id = ANY(:e))
+               ORDER BY m.kickoff DESC LIMIT :n""", e=eu, n=spiele)
+    games = sorted(games, key=lambda g: g["kickoff"], reverse=True)[:spiele]
+    if not games:
+        raise ValueError(f"Keine Spiele mit Aufstellung von {team} gefunden.")
+    games.reverse()  # ältestes zuerst, damit noten[] zeitlich läuft
+
+    kb = {}
+    if t is not None:
+        for r in _rows("SELECT kb_id, first_name, last_name, position FROM kb_player WHERE team_id = :t", t=t):
+            full = _name_key(f"{r['first_name'] or ''} {r['last_name']}".strip())
+            kb[full] = r
+            kb.setdefault(_name_key(r["last_name"]), r)
+    bl_ids = [g["match_id"] for g in games if g["competition"] == "BL"]
+    kb_pts = {}
+    us = {}
+    if bl_ids:
+        # match_id fehlt bei Kickbase oft, daher über den Anpfiff (gleiches Spiel = höchstens 6 Std. daneben)
+        for r in _rows("""SELECT p.kb_id, p.points FROM kb_points p JOIN match m ON m.id = ANY(:m)
+                          WHERE p.minutes > 0 AND abs(extract(epoch FROM p.kickoff - m.kickoff)) < 6 * 3600
+                            AND (m.home_team_id = :t OR m.away_team_id = :t)""", m=bl_ids, t=t):
+            kb_pts.setdefault(r["kb_id"], []).append(r["points"])
+        for r in _rows("""SELECT p.name, SUM(pm.xg) AS xg, SUM(pm.xa) AS xa FROM player_match pm
+                          JOIN player p ON p.id = pm.player_id
+                          WHERE pm.match_id = ANY(:m) AND pm.team_id = :t GROUP BY p.name""", m=bl_ids, t=t):
+            us[_name_key(r["name"])] = r
+
+    players: dict[str, dict] = {}
+    spiele_out = []
+    for i, g in enumerate(games):
+        lineup = json.loads(g["lineup"])
+        own, opp = (lineup["home"], lineup["away"]) if g["heim"] else (lineup["away"], lineup["home"])
+        gf, ga = (g["home_goals"], g["away_goals"]) if g["heim"] else (g["away_goals"], g["home_goals"])
+        spiele_out.append({"datum": g["kickoff"], "wettbewerb": COMP_NAMES.get(g["competition"], "Bundesliga")
+                           if g["competition"] != "BL" else "Bundesliga",
+                           "gegner": opp.get("name"), "heim": g["heim"], "ergebnis": f"{gf}:{ga}"})
+        for started, group in ((True, own.get("startelf") or []), (False, own.get("bank") or [])):
+            for p in group:
+                mins = _played_minutes(p, started)
+                if not mins:
+                    continue
+                name = p.get("voller_name") or p["name"]
+                e = players.setdefault(name, {"name": name, "kurz": p["name"], "noten": [None] * len(games),
+                                              "einsaetze": 0, "startelf": 0, "minuten": 0, "tore": 0,
+                                              "vorlagen": 0, "x": None})
+                if started and e["x"] is None:
+                    e["x"] = p.get("x")
+                e["noten"][i] = p.get("note")
+                e["einsaetze"] += 1
+                e["startelf"] += started
+                e["minuten"] += mins
+                e["tore"] += p.get("tore") or 0
+                e["vorlagen"] += p.get("vorlagen") or 0
+
+    need = max(2, (len(games) + 1) // 2) if len(games) > 1 else 1
+    out = []
+    for e in players.values():
+        notes = [n for n in e["noten"] if n is not None]
+        k = kb.get(_name_key(e["name"])) or kb.get(_name_key(e["kurz"]))
+        pos = KB_POS.get(k["position"]) if k else None
+        if pos is None and e["x"] is not None:  # ohne Kickbase (andere Ligen): aus der Reihe in der Startelf
+            pos = "TW" if e["x"] <= 0.15 else "ABW" if e["x"] < 0.4 else "MF" if e["x"] < 0.8 else "ST"
+        u = us.get(_name_key(e["name"]))
+        pts = kb_pts.get(k["kb_id"]) if k else None
+        out.append({
+            "name": e["name"], "position": pos, "note": round(sum(notes) / len(notes), 2) if notes else None,
+            "noten": e["noten"], "einsaetze": e["einsaetze"], "startelf": e["startelf"], "minuten": e["minuten"],
+            "tore": e["tore"], "vorlagen": e["vorlagen"],
+            "kb_punkte": round(sum(pts) / len(pts)) if pts else None,
+            "xg": round(float(u["xg"]), 2) if u else None, "xa": round(float(u["xa"]), 2) if u else None,
+            "wenig_einsaetze": len(notes) < need,  # Einsätze mit Note (Kurzeinsätze haben oft keine)
+        })
+    out.sort(key=lambda r: (r["wenig_einsaetze"], -(r["note"] or 0)))
+    team_name = (json.loads(games[-1]["lineup"])["home" if games[-1]["heim"] else "away"]).get("name") or team
+    return {"team": team_name, "spiele": spiele_out, "spieler": out,
+            "hinweis": f"Sortiert nach FotMob-Note (0–10) aus den letzten {len(games)} Spielen; mindestens {need} "
+                       "Einsätze. Kickbase-Punkte und xG/xA nur aus Bundesliga-Spielen."}
+
+
 class TipRoundIn(BaseModel):
     url: str  # Kicktipp-Link oder Kurzname der Runde
     name: str | None = None

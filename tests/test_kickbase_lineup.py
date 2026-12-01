@@ -49,3 +49,17 @@ def test_swap_can_change_formation_and_respects_budget():
     out = swaps(squad(), market, money=0.0)
     assert out and out[0]["kauf"] == "P40"  # P41 wäre besser, ist aber nicht bezahlbar
     assert all(s["budget_danach"] >= 0 for s in out)
+
+
+def test_match_for_uses_team_and_checks_score():
+    from datetime import date
+
+    from fussballdb.ingest.kickbase import _match_for
+
+    d = date(2026, 11, 29)
+    matches = {(d, 1): (10, 1, 2), (d, 2): (10, 1, 2), (d, 3): (11, 1, 2), (date(2026, 12, 5), 1): (12, None, None)}
+    assert _match_for(matches, d, 1, 1, 2) == 10  # gleiches Ergebnis wie Spiel 11 am selben Tag: trotzdem eindeutig
+    assert _match_for(matches, d, 3, 1, 2) == 11
+    assert _match_for(matches, d, 1, 0, 0) is None  # Spieler war damals bei einem anderen Verein
+    assert _match_for(matches, date(2026, 12, 5), 1, 2, 0) == 12  # Ergebnis noch nicht importiert
+    assert _match_for(matches, d, 4, 1, 2) is None

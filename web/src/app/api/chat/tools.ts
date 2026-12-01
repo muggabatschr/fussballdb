@@ -2,7 +2,11 @@
 import { type InferUITools, type ToolSet, type UIDataTypes, type UIMessage, tool } from "ai";
 import { z } from "zod";
 import {
+  findMatch,
   getAbsences,
+  getCompMatchDetail,
+  getMatchDetail,
+  getPlayerForm,
   getCompRound,
   getCompRounds,
   getForm,
@@ -122,6 +126,63 @@ export const tools = {
         games: sheet.games.map(({ id, kickoff, home, away, tip_home, tip_away }) => ({ id, kickoff, home, away, tip_home, tip_away })),
       };
     },
+  }),
+  get_player_form: tool({
+    description:
+      "Formstärkste Spieler eines Teams: FotMob-Note (0–10) im Schnitt und je Spiel aus den letzten Spielen über " +
+      "alle Wettbewerbe, Einsätze, Minuten, Tore, Vorlagen, Position, dazu Kickbase-Punkte im Schnitt und xG/xA " +
+      "(nur Bundesliga). Nutzen bei Fragen wie 'wer ist bei X gerade in Form', 'formstärkster Spieler', 'wer " +
+      "schwächelt'. Sortiert nach Note; wenig_einsaetze = zu selten gespielt für eine Aussage. Der Nutzer sieht " +
+      "die Liste als Tabelle; nur die auffälligen Spieler einordnen.",
+    inputSchema: z.object({
+      team,
+      spiele: z.number().int().min(1).max(15).optional().describe("Anzahl der letzten Spiele, Standard 5"),
+    }),
+    execute: ({ team, spiele }) => getPlayerForm(team, spiele ?? 5),
+    // das Modell bekommt die ersten 12 mit genug Einsätzen und die Spiele, nicht die ganze Liste
+    toModelOutput: ({ output }) => ({
+      type: "json",
+      value: {
+        team: output.team,
+        spiele: output.spiele,
+        spieler: output.spieler.filter((p) => !p.wenig_einsaetze).slice(0, 12),
+        hinweis: output.hinweis,
+      } as never,
+    }),
+  }),
+  get_match_detail: tool({
+    description:
+      "Ein gespieltes oder laufendes Spiel im Detail: Ergebnis, Spielstatistik (xG, Schüsse, Ballbesitz, Zweikämpfe, " +
+      "Laufleistung …), Momentum laut FotMob (wer wann Druck gemacht hat, je Viertelstunde zusammengefasst), Tore und " +
+      "Platzverweise mit Minute, Formationen. Nutzen bei Fragen nach Momentum, Spielverlauf, Druckphasen, " +
+      "Statistik oder Aufstellung eines Spiels. Bundesliga, 2. Liga, Champions League, DFB-Pokal, Brasilien. Ohne " +
+      "gegner das jüngste Spiel des Teams. Der Nutzer sieht Momentum-Grafik, Statistik und Aufstellung als Karte; " +
+      "die Zahlen nicht wiederholen, sondern einordnen.",
+    inputSchema: z.object({
+      team,
+      gegner: team.optional().describe("Gegner, falls ein bestimmtes Duell gemeint ist"),
+      wettbewerb: z
+        .enum(["BL", "D2", "CL", "DFB", "BRA"])
+        .optional()
+        .describe("BL = Bundesliga, D2 = 2. Bundesliga, CL = Champions League, DFB = DFB-Pokal, BRA = Brasilien; ohne Angabe alle"),
+      saison: z.number().int().optional().describe("Startjahr, z. B. 2025 für 2025/26"),
+    }),
+    execute: async ({ team, gegner, wettbewerb, saison }) => {
+      const f = await findMatch(team, gegner, wettbewerb, saison);
+      const d = f.wettbewerb === "BL" ? await getMatchDetail(f.match_id) : await getCompMatchDetail(f.wettbewerb, f.match_id);
+      const base = f.wettbewerb === "BL" ? "" : COMPETITIONS[f.wettbewerb].base;
+      // nur was die Karte braucht; das Modell bekommt die Zusammenfassung (toModelOutput)
+      return {
+        wettbewerb: d.wettbewerb,
+        link: `${base}/spiel/${f.match_id}`,
+        game: d.game,
+        statistik: d.statistik ?? null,
+        spielfeld: d.spielfeld ?? null,
+        farben: d.farben ?? null,
+        zusammenfassung: f.zusammenfassung,
+      };
+    },
+    toModelOutput: ({ output }) => ({ type: "json", value: output.zusammenfassung as never }),
   }),
   search_reports: tool({
     description:

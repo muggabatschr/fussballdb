@@ -432,6 +432,21 @@ und Tabellen von CL, 2. Liga und Pokal nutzen weiter die Standardregel.
 Tipp-Zettel, erscheint dieselbe Box mit „Als Bild“ und „Als Text“ (Werkzeug `get_tip_sheet`, für alle vier
 Wettbewerbe).
 
+**Spielerform im Chat** (Werkzeug `get_player_form`, `components/PlayerFormTable.tsx`, Endpunkt `/spieler/form`):
+„Wer ist beim BVB gerade in Form?“ zeigt eine Tabelle der Spieler aus den letzten 5 Spielen über alle
+Wettbewerbe mit FotMob-Aufstellung: Schnitt der FotMob-Note (0–10) und Note je Spiel (ab 7,5 grün, unter 6,5
+orange), Einsätze, Minuten, Tore, Vorlagen, bei Bundesligisten dazu Kickbase-Punkte je Einsatz und xG/xA laut
+Understat. Sortiert nach der Note; wer in weniger als der Hälfte der Spiele (mindestens 2) eine Note hat, steht
+eingeklappt darunter. Position aus Kickbase, sonst aus der Reihe in der Startelf. Geht auch für 2. Liga, CL und
+Brasilien.
+
+**Spieldetails im Chat** (Werkzeug `get_match_detail`, `components/MatchChatCard.tsx`, Endpunkt `/spiel/suche`):
+Fragt man nach Momentum, Druckphasen, Statistik oder Aufstellung eines Spiels („Wie war das Momentum beim
+letzten BVB-Spiel?“), erscheint eine Karte mit Ergebnis, Momentum-Grafik, Spielstatistik und eingeklappter
+Aufstellung wie auf der Spielseite, in allen fünf Wettbewerben. Gesucht wird das jüngste angepfiffene Spiel des
+Teams, optional gegen einen Gegner, in einem Wettbewerb oder einer Saison. Das Sprachmodell bekommt nur eine
+knappe Zusammenfassung (Momentum je Viertelstunde, Tore und Platzverweise mit Minute, Statistik) und ordnet ein.
+
 **Erinnerung vor dem Tippschluss** (`fussballdb erinnerung`, `reminder.py`): Beginnt der nächste
 Bundesliga-Spieltag in weniger als 3 Stunden, kommt einmal eine Mac-Mitteilung mit allen Tipps. Fehlt ein
 Spieler aus dem eigenen Kickbase-Kader (verletzt laut Kickbase oder Transfermarkt), kommt eine zweite.
@@ -854,7 +869,7 @@ Heimvorteil je Team nicht, obwohl Höhenlage und Reisen ihn nahelegen.
 
 `fussballdb-mcp` ist ein MCP-Server mit den Werkzeugen `naechste_spiele`, `spieltag`, `prognose`,
 `team_form`, `direkte_duelle`, `ausfaelle`, `tabelle`, `kickbase`, `champions_league`, `wettbewerb`,
-`tabelle_2_liga`, `tabelle_brasilien`, `cl_tabelle`, `anreise`, `tipprunden`, `spielberichte`, `nachrichten`, `sql` und `datenstand`. Damit beantwortet
+`tabelle_2_liga`, `tabelle_brasilien`, `cl_tabelle`, `anreise`, `tipprunden`, `spielberichte`, `spieldetails`, `spielerform`, `nachrichten`, `sql` und `datenstand`. Damit beantwortet
 Claude Fragen direkt auf den eigenen Daten. Es braucht keinen API-Schlüssel: Claude ruft den Server
 auf, abgerechnet wird über das Claude-Abo. Die Datenbank muss laufen (`docker compose up -d`).
 
@@ -886,6 +901,8 @@ nach einem Neustart von Claude Desktop.
 | `naechste_spiele` | kommende Spiele mit Prognose und Tipp |
 | `spieltag` | ganzer Spieltag (Saison = Startjahr) mit Tipps, Punkten und Bilanz; `tipprunde` = Tipps und Punkte nach der Regel dieser Kicktipp-Runde |
 | `spielberichte` | Spielberichte durchsuchen (Frage, Team, Saison, `neueste_zuerst`) für Verläufe und Zusammenfassungen |
+| `spieldetails` | ein Spiel im Detail (Team, optional Gegner, Wettbewerb, Saison): Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise, Formationen, Link zur Spielseite |
+| `spielerform` | formstärkste Spieler eines Teams (Team, Anzahl Spiele): FotMob-Note im Schnitt und je Spiel, Tore, Vorlagen, Kickbase-Punkte, xG/xA |
 | `tipprunden` | hinterlegte Kicktipp-Runden mit Punkteregel; mit `runde` die Extratipps mit Prognose |
 | `prognose` | Wahrscheinlichkeiten, erwartete Tore, wahrscheinlichste Ergebnisse, Tipp, Begründung, Ausfälle |
 | `team_form` | letzte Spiele mit xG |
@@ -1285,6 +1302,12 @@ Was in welcher Reihenfolge entstanden ist und warum.
 40. **Ausfälle von Quellen abgefangen**: CL-Import stand zwei Wochen wegen nachträglich umbenannter Vereine bei
     OpenLigaDB (jetzt automatische Zuordnung), FotMob-Importe wegen eines neuen Attributs am Daten-Tag, BL-xG
     fehlte wegen der Understat-Wartung (jetzt Ersatz von football-data).
+41. **Spieldetails im Chat und im MCP**: Momentum-Grafik, Spielstatistik und Aufstellung eines Spiels als Karte
+    im Chat (`get_match_detail`), im MCP als Werkzeug `spieldetails` mit Momentum je Viertelstunde.
+42. **Spielerform**: formstärkste Spieler eines Teams im Chat (`get_player_form`) und im MCP (`spielerform`).
+    Dabei gefunden: Kickbase-Punkte waren bei zwei gleichen Ergebnissen am selben Tag oder vor dem
+    Ergebnis-Import keinem Spiel zugeordnet (534 Einträge der laufenden Saison, u. a. ganz Spieltag 11); jetzt
+    über Datum und Verein mit Ergebnisprüfung, Lücken werden beim Import nachgetragen.
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

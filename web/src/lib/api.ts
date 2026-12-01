@@ -526,6 +526,36 @@ export type MatchPage = {
 export const getMatchDetail = (id: number, runde?: string) => api<MatchDetail>(`/match/${id}?${q({ runde })}`);
 export const getCompMatchDetail = (comp: string, id: number) => api<MatchDetail>(`/eu/${comp}/match/${id}`);
 
+/** Jüngstes angepfiffenes Spiel eines Teams (optional Gegner, Wettbewerb, Saison) mit knapper Zusammenfassung
+ * für das Sprachmodell (Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise). */
+export type FoundMatch = { wettbewerb: "BL" | "D2" | "CL" | "DFB" | "BRA"; match_id: number; zusammenfassung: Record<string, unknown> };
+/** Formstärkste Spieler eines Teams aus den letzten Spielen (FotMob-Note, Kickbase-Punkte, xG). */
+export type PlayerFormRow = {
+  name: string;
+  position: "TW" | "ABW" | "MF" | "ST" | null;
+  note: number | null;
+  noten: (number | null)[];
+  einsaetze: number;
+  startelf: number;
+  minuten: number;
+  tore: number;
+  vorlagen: number;
+  kb_punkte: number | null;
+  xg: number | null;
+  xa: number | null;
+  wenig_einsaetze: boolean;
+};
+export type PlayerForm = {
+  team: string;
+  spiele: { datum: string; wettbewerb: string; gegner: string; heim: boolean; ergebnis: string }[];
+  spieler: PlayerFormRow[];
+  hinweis: string;
+};
+export const getPlayerForm = (team: string, spiele?: number) => api<PlayerForm>(`/spieler/form?${q({ team, spiele })}`);
+
+export const findMatch = (team: string, gegner?: string, wettbewerb?: string, saison?: number) =>
+  api<FoundMatch>(`/spiel/suche?${q({ team, gegner, wettbewerb, saison })}`);
+
 /** Kicktipp-Tipprunde mit Punkteregel (Tipps und Punkte werden je Runde gerechnet). */
 export type TipRound = {
   slug: string;
