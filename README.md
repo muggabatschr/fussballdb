@@ -336,7 +336,8 @@ Kapitän, Tore, Vorlagen, Karten und Auswechselminute; darunter die Eingewechsel
 übrige Bank und der Trainer. Spielerfotos gibt es bewusst nicht. Vor dem Spiel ist es die voraussichtliche
 Aufstellung (etwa zwei Tage vorher), rund eine Stunde vor dem Anpfiff die offizielle; solange es keine
 FotMob-Aufstellung gibt, steht die von Ligainsider da. Das Momentum zeigt je Minute, wer Druck gemacht hat
-(als Welle in den Teamfarben, nach oben Heim, nach unten Gast, leicht geglättet über die Nachbarminuten), mit Toren, Platzverweisen und vergebenen Elfmetern an der Zeitachse.
+(als Welle in den Teamfarben, nach oben Heim, nach unten Gast, leicht geglättet über die Nachbarminuten), mit Toren, Platzverweisen und vergebenen Elfmetern an der Zeitachse. Beim Überfahren mit Maus oder Finger
+zeigt eine Linie die Spielminute (Nachspielzeit als „45+“ bzw. „90+“), das drückende Team und den Wert.
 Gespielte Spiele werden einmal geladen und eingefroren. Die laufende Saison kommt mit dem Update, ältere
 Bundesliga-Saisons mit `fussballdb aufstellungen -s 2024` (~1 s je Spiel). Geladen ist die Bundesliga ab
 2014/15: Aufstellung und Formation für alle Spiele, Noten und Spieler des Spiels ab 2016/17 (2015/16 nur
@@ -1354,6 +1355,7 @@ Was in welcher Reihenfolge entstanden ist und warum.
     Schnitt, letzte fünf, je Spieltag) und Kadersumme; MCP-Werkzeug `kickbase_kaderpunkte`.
 47. **Hauptnavigation zeigt den aktiven Bereich** (`components/MainNav.tsx`): hervorgehoben mit Linie darunter;
     Spiel-, Pokal-, 2.-Liga- und Tipp-Seiten zählen zu „Spieltag“.
+48. **Momentum mit Spielminute**: Beim Überfahren der Grafik erscheinen Minute, drückendes Team und Wert.
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):
