@@ -195,6 +195,22 @@ def _match_for(matches: dict, day, team_id: int, t1g, t2g) -> int | None:
     return mid if hg is None or (hg, ag) == (t1g, t2g) else None
 
 
+def relink_players(session: Session) -> int:
+    """Kickbase-Spieler neu den eigenen Spielern zuordnen (ohne Kickbase-Abruf), z. B. nach einer Korrektur am
+    Namensabgleich. Liefert die Zahl geänderter Zuordnungen."""
+    from fussballdb.ingest.absences import PlayerMatcher
+
+    matcher = PlayerMatcher(session, all_time=True)
+    changed = 0
+    for kb_id, first, last, team_id, old in session.execute(text(
+            "SELECT kb_id, first_name, last_name, team_id, player_id FROM kb_player WHERE team_id IS NOT NULL")).all():
+        pid = matcher.match(team_id, f"{first or ''} {last}".strip()) or matcher.match(team_id, last)
+        if pid != old:
+            session.execute(text("UPDATE kb_player SET player_id = :p WHERE kb_id = :k"), {"p": pid, "k": kb_id})
+            changed += 1
+    return changed
+
+
 def link_points(session: Session) -> int:
     """Kickbase-Punkte ohne Spiel nachträglich über Datum und Verein des Spielers zuordnen, nur in der laufenden
     Saison (davor kann der Spieler bei einem anderen Verein gewesen sein)."""
@@ -268,6 +284,7 @@ def ingest_players(session: Session, history: bool = True, mv_days: int = 365, p
         if progress:
             progress(kb_tid, len(roster))
     stats["nachgetragen"] = link_points(session)
+    stats["neu_zugeordnet"] = relink_players(session)
     return stats
 
 

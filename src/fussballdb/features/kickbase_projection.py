@@ -55,7 +55,7 @@ TEAM_XG_SQL = text(
 )
 KB_SQL = text(
     """
-    SELECT k.kb_id, k.player_id, k.status AS kb_status, k.market_value, k.mv_trend, k.avg_points, k.total_points,
+    SELECT k.kb_id, k.player_id, k.position AS kb_position, k.status AS kb_status, k.market_value, k.mv_trend, k.avg_points, k.total_points,
            (SELECT v.value FROM kb_market_value v WHERE v.kb_id = k.kb_id AND v.day <= current_date - 7
             ORDER BY v.day DESC LIMIT 1) AS mv_7d,
            mk.price AS markt_preis, mk.seller AS markt_verkaeufer, mk.listed_at AS markt_seit,
@@ -69,6 +69,7 @@ KB_SQL = text(
     WHERE k.player_id IS NOT NULL
     """
 )
+KB_POSITION = {1: "TW", 2: "ABW", 3: "MF", 4: "ST"}  # kb_player.position
 # Kickbase-Status: 0 fit, 1 verletzt, 2 angeschlagen, 4 Aufbautraining -> Faktor auf die Einsatzchance
 KB_STATUS_FACTOR = {0: 1.0, 1: 0.0, 2: 0.6, 4: 0.3}
 
@@ -177,6 +178,10 @@ def match_rows(matchdays: int = 1) -> pd.DataFrame:
     lineup = {(r.match_id, r.player_id): r.role for r in lineup.itertuples()}
     fotmob = matchpage.lineup_names(fixtures["match_id"].tolist())
     players = _player_table(apps)
+    # Für Kickbase zählt die Kickbase-Position (Aufstellung, Zu-null-Punkte), nicht die Spielposition laut
+    # Understat: z. B. Conté spielt dort meist im Mittelfeld, Kickbase führt ihn als Stürmer
+    kb_pos = kb["kb_position"].map(KB_POSITION).dropna()
+    players["position"] = kb_pos.reindex(players.index).fillna(players["position"])
 
     rows = []
     for f in fixtures.itertuples():

@@ -347,7 +347,15 @@ export type KickbaseRow = {
 export const getKickbaseProjections = (matchdays: number) =>
   api<KickbaseRow[]>(`/kickbase/projections?matchdays=${matchdays}`);
 
-export type LineupPlayer = { name: string; position: "TW" | "ABW" | "MF" | "ST"; team_name: string; kb_punkte: number; einsatz: number; gegner: string[] };
+export type LineupPlayer = {
+  name: string;
+  position: "TW" | "ABW" | "MF" | "ST";
+  team_name: string;
+  kb_punkte: number;
+  einsatz: number;
+  gegner: string[];
+  lueckenfueller?: boolean; // fällt aus, steht nur drin, damit der Platz nicht leer bleibt (0 statt −100 Punkte)
+};
 export type KickbaseLineup = {
   formation: string | null;
   punkte: number | null;
@@ -355,11 +363,12 @@ export type KickbaseLineup = {
   bank: LineupPlayer[];
   ausfaelle: { name: string; position: string; grund: string }[];
   hinweis?: string;
-  fehlt?: Partial<Record<"TW" | "ABW" | "MF" | "ST", number>>; // leere Plätze der besten Elf mangels fitter Spieler
+  fehlt?: Partial<Record<"TW" | "ABW" | "MF" | "ST", number>>; // leere Plätze der besten Elf (je −100 Punkte)
   // die in Kickbase gesetzte Elf (Ausfälle zählen 0 Punkte)
   aktuell?: {
     formation: string | null;
-    punkte: number;
+    punkte: number; // mit −100 je leerem Platz
+    leer?: number; // leere Plätze in der gesetzten Elf
     elf: { name: string; position: string; team_name: string; kb_punkte: number | null; ausfall: string | null }[];
   } | null;
   budget?: number | null; // negativ = am Spieltag keine Punkte

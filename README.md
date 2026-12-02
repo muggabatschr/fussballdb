@@ -574,8 +574,18 @@ am Spieltag keine Punkte.
 Budget plus dem Erlös aus keinem, einem oder zwei Verkäufen an Kickbase (Marktwert), auch wenn dafür die Formation
 wechselt (Mittelfeldspieler raus, Stürmer rein, 4-4-2 → 4-3-3). Je Kaufspieler die Variante mit den meisten
 Punkten, bei Gleichstand mit weniger Verkäufen. Gekauft wird zum Angebotspreis (Gebote können höher liegen); nur
-Tausche, nach denen das Budget nicht negativ ist und der Kader nicht über die Höchstzahl wächst. Ist das Budget
-negativ, steht beim Budget, welche ein oder zwei Verkäufe es mit dem kleinsten Punktverlust ausgleichen. Die
+Tausche, nach denen das Budget nicht negativ ist, der Kader nicht über die Höchstzahl wächst und noch eine volle
+Elf steht. Ist das Budget negativ, steht beim Budget, welche ein oder zwei Verkäufe es mit dem kleinsten
+Punktverlust ausgleichen, ebenfalls ohne Lücke in der Elf.
+
+**Positionen**: Für Kickbase zählt die Position laut Kickbase (TW, ABW, MF, ST = in der App Tor, Abwehr,
+Mittelfeld, Angriff), nicht die Spielposition laut Understat; Letztere dient nur für die Durchschnittsraten je
+Position bei Spielern mit wenig Einsatzzeit.
+
+**Leere Plätze**: Ein leerer Platz in der Aufstellung kostet in Kickbase 100 Punkte. Reichen die fitten Spieler
+für keine Formation, setzt die beste Elf deshalb einen ausfallenden Spieler der Position als Lückenfüller ein (0
+Punkte, gestrichelt markiert); erst wenn auch der fehlt, bleibt der Platz leer und zählt −100. Die in Kickbase
+gesetzte Elf wird genauso gerechnet und warnt bei leeren Plätzen. Die
 Verkaufskandidaten zeigen die Position, ob der Spieler in der Elf steht, und darunter den passenden Tausch. Im
 MCP: Werkzeug `kickbase_aufstellung`.
 
@@ -1322,6 +1332,10 @@ Was in welcher Reihenfolge entstanden ist und warum.
 43. **Kickbase-Markt aktuell und mit Details**: Markt lädt nach 15 Minuten neu, Knopf „Aktualisieren“ mit
     2-Minuten-Sperre, Verkäufer, Angebotsdauer und Gebote je Angebot, Pkt/Mio auf den Angebotspreis; Tausch mit
     Budget plus bis zu zwei Verkäufen oder ganz ohne Verkauf, Ausgleich bei negativem Budget.
+44. **Volle Elf bei Kickbase**: leere Plätze zählen −100, ausfallende Spieler füllen Lücken mit 0 Punkten;
+    Tausch- und Ausgleichsvorschläge nur noch, wenn danach eine volle Elf steht. Position der Spieler jetzt laut
+    Kickbase statt laut Understat-Einsätzen (78 von 425 wichen ab, z. B. Conté MF statt ST); Namensabgleich
+    verwechselt keine Brüder mehr (Said und Malek El Mala).
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

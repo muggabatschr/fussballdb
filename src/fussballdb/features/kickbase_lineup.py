@@ -1,6 +1,8 @@
 """Kickbase-Aufstellung: die Elf mit den meisten erwarteten Punkten am nächsten Spieltag aus dem eigenen
 Kader, über alle in Kickbase erlaubten Formationen. Ausfälle (verletzt, gesperrt, laut Kickbase nicht fit)
-spielen nicht; sie werden extra aufgeführt.
+spielen nicht; sie werden extra aufgeführt. Ein leerer Platz kostet in Kickbase 100 Punkte, deshalb füllt ein
+ausfallender Spieler eine Lücke (0 Punkte), wenn die fitten nicht reichen, und kein Vorschlag lässt einen Platz
+leer.
 
 Dazu die aktuell in Kickbase gesetzte Elf (kb_league_entry.lineup_pos) mit ihren erwarteten Punkten, das Budget
 und Tauschvorschläge: Käufe vom Transfermarkt, die die beste Elf verbessern, bezahlt aus Budget plus Erlös aus
@@ -20,36 +22,53 @@ FORMATIONS = [(3, 4, 3), (3, 5, 2), (3, 6, 1), (4, 2, 4), (4, 3, 3), (4, 4, 2), 
 ORDER = ["TW", "ABW", "MF", "ST"]
 
 
+EMPTY_SLOT = -100  # Kickbase: je leerem Platz in der Aufstellung 100 Minuspunkte
+NAMES = {"TW": "Torwart", "ABW": "Abwehr", "MF": "Mittelfeld", "ST": "Sturm"}
+
+
 def best_lineup(squad: pd.DataFrame) -> dict:
-    """squad: Zeilen der Projektion (position, kb_punkte, ausfall, …) für den eigenen Kader. Reichen die fitten
-    Spieler für keine Formation, bleiben Plätze leer (0 Punkte); `fehlt` nennt sie je Position."""
+    """squad: Zeilen der Projektion (position, kb_punkte, ausfall, …) für den eigenen Kader. Je Formation die
+    besten fitten Spieler; reichen sie nicht, füllt ein ausfallender Spieler der Position den Platz (0 Punkte,
+    aber kein Abzug, `lueckenfueller`). Erst wenn auch das nicht reicht, bleibt ein Platz leer: −100 Punkte
+    (`fehlt`). `punkte` enthält den Abzug; gewählt wird die Formation mit den meisten Punkten."""
     fit = squad[squad["ausfall"].isna() & squad["kb_punkte"].notna()]
+    unfit = squad[~squad["player_id"].isin(fit["player_id"])]
     by_pos = {p: fit[fit["position"] == p].sort_values("kb_punkte", ascending=False) for p in ORDER}
+    spare = {p: unfit[unfit["position"] == p] for p in ORDER}
     best = None
     for d, m, s in FORMATIONS:
         need = {"TW": 1, "ABW": d, "MF": m, "ST": s}
         chosen = pd.concat([by_pos[p].head(n) for p, n in need.items()])
-        missing = {p: n - len(by_pos[p].head(n)) for p, n in need.items() if len(by_pos[p]) < n}
-        total = float(chosen["kb_punkte"].sum())
-        key = (total, -sum(missing.values()))
+        gaps = {p: n - len(by_pos[p].head(n)) for p, n in need.items() if len(by_pos[p]) < n}
+        fillers = pd.concat([spare[p].head(n) for p, n in gaps.items()]) if gaps else unfit.head(0)
+        empty = {p: n - len(spare[p].head(n)) for p, n in gaps.items() if len(spare[p]) < n}
+        total = float(chosen["kb_punkte"].sum()) + EMPTY_SLOT * sum(empty.values())
+        key = (total, -sum(empty.values()), -len(fillers))
         if best is None or key > best[0]:
-            best = (key, f"{d}-{m}-{s}", chosen, missing)
+            best = (key, f"{d}-{m}-{s}", chosen, fillers, empty)
     cols = ["name", "position", "team_name", "kb_punkte", "einsatz", "gegner"]
-    missing_players = squad[squad["ausfall"].notna()]
     out = {"formation": None, "elf": [], "bank": [], "punkte": None, "fehlt": {},
-           "ausfaelle": [{"name": r.name, "position": r.position, "grund": r.ausfall} for r in missing_players.itertuples()]}
-    (total, _), formation, chosen, missing = best
-    if chosen.empty:
-        out["hinweis"] = "Keine fitten Spieler im Kader."
+           "ausfaelle": [{"name": r.name, "position": r.position, "grund": r.ausfall}
+                         for r in squad[squad["ausfall"].notna()].itertuples()]}
+    (total, _, _), formation, chosen, fillers, empty = best
+    if chosen.empty and fillers.empty:
+        out["hinweis"] = "Keine Spieler im Kader."
         return out
-    chosen = chosen.assign(_o=chosen["position"].map(ORDER.index)).sort_values(["_o", "kb_punkte"], ascending=[True, False])
+    elf = pd.concat([chosen.assign(lueckenfueller=False),
+                     fillers.assign(kb_punkte=0.0, lueckenfueller=True)])
+    elf = elf.assign(_o=elf["position"].map(ORDER.index)).sort_values(["_o", "kb_punkte"], ascending=[True, False])
     bench = fit[~fit["player_id"].isin(chosen["player_id"])].sort_values("kb_punkte", ascending=False)
-    out.update(formation=formation, punkte=round(total), elf=chosen[cols].to_dict("records"),
-               bank=bench[cols].to_dict("records"), fehlt=missing)
-    if missing:
-        names = {"TW": "Torwart", "ABW": "Abwehr", "MF": "Mittelfeld", "ST": "Sturm"}
-        out["hinweis"] = ("Zu wenige fitte Spieler für eine volle Elf, leer bleibt: "
-                          + ", ".join(f"{n}× {names[p]}" for p, n in missing.items()) + ".")
+    out.update(formation=formation, punkte=round(total), elf=elf[cols + ["lueckenfueller"]].to_dict("records"),
+               bank=bench[cols].to_dict("records"), fehlt=empty)
+    notes = []
+    if len(fillers):
+        notes.append("Zu wenige fitte Spieler: " + ", ".join(fillers["name"]) + " füll"
+                     + ("t" if len(fillers) == 1 else "en") + " trotz Ausfall die Lücke (0 Punkte statt −100).")
+    if empty:
+        notes.append("Leer bleibt: " + ", ".join(f"{n}× {NAMES[p]}" for p, n in empty.items())
+                     + f", je Platz {EMPTY_SLOT} Punkte. Einen Spieler dieser Position kaufen.")
+    if notes:
+        out["hinweis"] = " ".join(notes)
     return out
 
 
@@ -59,12 +78,14 @@ def _formation(players: pd.DataFrame) -> str | None:
 
 
 def current_lineup(squad: pd.DataFrame) -> dict | None:
-    """Die in Kickbase gesetzte Elf: Formation, erwartete Punkte (Ausfälle zählen 0) und wer davon ausfällt."""
+    """Die in Kickbase gesetzte Elf: Formation, erwartete Punkte (Ausfälle zählen 0, leere Plätze −100) und wer
+    davon ausfällt."""
     if "lineup_pos" not in squad or squad["lineup_pos"].isna().all():
         return None
     elf = squad[squad["lineup_pos"].notna()].sort_values("lineup_pos")
     pts = elf["kb_punkte"].where(elf["ausfall"].isna()).fillna(0)
-    return {"formation": _formation(elf), "punkte": round(float(pts.sum())),
+    empty = max(0, 11 - len(elf))
+    return {"formation": _formation(elf), "punkte": round(float(pts.sum()) + EMPTY_SLOT * empty), "leer": empty,
             "elf": [{"name": r.name, "position": r.position, "team_name": r.team_name,
                      "kb_punkte": None if pd.isna(r.kb_punkte) else r.kb_punkte,
                      "ausfall": None if pd.isna(r.ausfall) else r.ausfall} for r in elf.itertuples()]}
@@ -76,16 +97,27 @@ def budget() -> dict:
     return {"budget": r.budget, "max_spieler": r.max_players} if r else {"budget": None, "max_spieler": None}
 
 
-def _fast_points(players: list[tuple[str, float]]) -> float:
-    """Punkte der besten Elf aus (Position, Punkte) fitter Spieler, ohne pandas (für die Tauschsuche)."""
-    by = {p: sorted((x for q, x in players if q == p), reverse=True) for p in ORDER}
-    return max(sum(sum(by[p][:n]) for p, n in (("TW", 1), ("ABW", d), ("MF", m), ("ST", st)))
-               for d, m, st in FORMATIONS)
+def _fast_points(players: list[tuple[str, float | None]]) -> tuple[float, int]:
+    """Punkte der besten Elf und Zahl leerer Plätze aus (Position, Punkte); Punkte None = fällt aus (füllt nur
+    eine Lücke mit 0 Punkten). Wie best_lineup, ohne pandas (für die Tauschsuche)."""
+    by = {p: sorted((x for q, x in players if q == p and x is not None), reverse=True) for p in ORDER}
+    spare = {p: sum(1 for q, x in players if q == p and x is None) for p in ORDER}
+    best = None
+    for d, m, st in FORMATIONS:
+        total, empty = 0.0, 0
+        for p, n in (("TW", 1), ("ABW", d), ("MF", m), ("ST", st)):
+            total += sum(by[p][:n])
+            empty += max(0, n - len(by[p]) - spare[p])
+        total += EMPTY_SLOT * empty
+        if best is None or (total, -empty) > (best[0], -best[1]):
+            best = (total, empty)
+    return best
 
 
-def _fit(df: pd.DataFrame) -> dict[int, tuple[str, float]]:
-    ok = df[df["ausfall"].isna() & df["kb_punkte"].notna()]
-    return {int(r.player_id): (r.position, float(r.kb_punkte)) for r in ok.itertuples()}
+def _all(df: pd.DataFrame) -> dict[int, tuple[str, float | None]]:
+    """Alle Spieler: (Position, Punkte), Punkte None bei Ausfall."""
+    return {int(r.player_id): (r.position, None if (isinstance(r.ausfall, str) or pd.isna(r.kb_punkte))
+                               else float(r.kb_punkte)) for r in df.itertuples()}
 
 
 def _sale(r) -> dict:
@@ -102,8 +134,8 @@ def swaps(squad: pd.DataFrame, market: pd.DataFrame, money: float | None, max_pl
     alle Punkte des Spieltags); auch Formationswechsel zählen."""
     from itertools import combinations
 
-    fit = _fit(squad)
-    base_pts = _fast_points(list(fit.values()))
+    allp = _all(squad)
+    base_pts, base_empty = _fast_points(list(allp.values()))
     base_form = best_lineup(squad)["formation"]
     buys = market[market["ausfall"].isna() & (market["einsatz"] >= 0.5) & market["kb_punkte"].notna()
                   & market["markt_preis"].notna()]
@@ -120,7 +152,11 @@ def swaps(squad: pd.DataFrame, market: pd.DataFrame, money: float | None, max_pl
             left = None if money is None else money + sum(value[i] for i in ids) - float(b.markt_preis)
             if left is not None and left < 0:
                 continue
-            gain = _fast_points([v for i, v in fit.items() if i not in ids] + [(b.position, float(b.kb_punkte))]) - base_pts
+            pts, empty = _fast_points([v for i, v in allp.items() if i not in ids] + [(b.position, float(b.kb_punkte))])
+            # immer eine volle Elf: kein leerer Platz danach, außer es war vorher schon schlimmer
+            if empty and empty >= base_empty:
+                continue
+            gain = pts - base_pts
             if gain <= 0.5:
                 continue
             key = (round(gain, 1), -len(sold), left or 0.0)
@@ -146,8 +182,8 @@ def balance(squad: pd.DataFrame, money: float | None) -> dict | None:
 
     if money is None or money >= 0:
         return None
-    fit = _fit(squad)
-    base = _fast_points(list(fit.values()))
+    allp = _all(squad)
+    base, base_empty = _fast_points(list(allp.values()))
     rows = list(squad.itertuples())
     best = None
     for sold in [(r,) for r in rows] + list(combinations(rows, 2)):
@@ -155,13 +191,16 @@ def balance(squad: pd.DataFrame, money: float | None) -> dict | None:
         left = money + sum(0.0 if pd.isna(r.marktwert) else float(r.marktwert) for r in sold)
         if left < 0:
             continue
-        loss = base - _fast_points([v for i, v in fit.items() if i not in ids])
+        pts, empty = _fast_points([v for i, v in allp.items() if i not in ids])
+        if empty > base_empty:  # Verkauf darf keine Lücke in die Elf reißen
+            continue
+        loss = base - pts
         key = (round(loss, 1), len(sold), -left)
         if best is None or key < best[0]:
             best = (key, sold, left)
     if best is None:
         return {"verkaeufe": [], "weniger_punkte": None, "budget_danach": None,
-                "hinweis": "Mit zwei Verkäufen nicht auszugleichen."}
+                "hinweis": "Mit zwei Verkäufen nicht auszugleichen, ohne eine Lücke in die Elf zu reißen."}
     (loss, _, _), sold, left = best
     return {"verkaeufe": [_sale(r) for r in sold], "weniger_punkte": loss, "budget_danach": left}
 

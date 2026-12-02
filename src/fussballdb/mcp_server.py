@@ -162,11 +162,12 @@ def kickbase(spieltage: int = 3, auswahl: str = "alle", position: str | None = N
 @mcp.tool(annotations=READ_ONLY)
 def kickbase_aufstellung() -> str:
     """Kickbase, eigene Liga, nächster Spieltag: die in Kickbase gesetzte Elf (`aktuell`, Formation und erwartete
-    Punkte, Ausfälle zählen 0), die beste Elf aus dem eigenen Kader (`formation`, `elf`, `bank`, `fehlt` = leere
-    Plätze mangels fitter Spieler), das Budget (negativ = keine Punkte am Spieltag) und `tausch`: Käufe vom
+    Punkte, Ausfälle zählen 0), die beste Elf aus dem eigenen Kader (`formation`, `elf`, `bank`; `lueckenfueller` =
+    fällt aus, steht nur drin, damit kein Platz leer bleibt, denn ein leerer Platz kostet 100 Punkte; `fehlt` =
+    trotzdem leere Plätze, `punkte` mit Abzug), das Budget (negativ = keine Punkte am Spieltag) und `tausch`: Käufe vom
     Transfermarkt, die die beste Elf verbessern, bezahlt aus Budget plus `verkaeufe` (keiner, einer oder zwei
     Spieler an Kickbase zum Marktwert), auch mit Formationswechsel (`formation_vorher`/`formation_nachher`), nur
-    wenn das Budget danach nicht negativ ist und der Kader nicht zu groß wird (Kauf zum Angebotspreis,
+    wenn das Budget danach nicht negativ ist, der Kader nicht zu groß wird und danach eine volle Elf steht (Kauf zum Angebotspreis,
     `kauf_verkaeufer` = anbietender Manager, leer = Kickbase). Bei negativem Budget `ausgleich`: die Verkäufe mit
     dem kleinsten Punktverlust. Markt und Kader werden neu geladen, wenn älter als 15 Minuten."""
     from fussballdb.features.kickbase_lineup import lineup

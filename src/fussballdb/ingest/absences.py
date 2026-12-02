@@ -102,7 +102,10 @@ class PlayerMatcher:
         if len(parts) == 1:
             hits = [pid for pid, n in candidates if parts[0] in n.split()]
         else:
-            hits = [pid for pid, n in candidates if n.split() and n.split()[-1] == parts[-1]]
+            # gleicher Nachname, aber anderer Anfangsbuchstabe beim Vornamen ist ein anderer Spieler (Brüder wie
+            # Said und Malek El Mala); Kandidaten mit nur einem Namen gelten weiter
+            hits = [pid for pid, n in candidates if n.split() and n.split()[-1] == parts[-1]
+                    and (len(n.split()) == 1 or n.split()[0][0] == parts[0][0])]
         return hits[0] if len(hits) == 1 else None
 
 
