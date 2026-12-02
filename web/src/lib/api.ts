@@ -397,6 +397,28 @@ export type KickbaseSwap = {
 };
 export const getKickbaseLineup = () => api<KickbaseLineup>("/kickbase/aufstellung");
 
+export type KickbaseSquadGame = { punkte: number; minuten: number; gegner: string | null; heim: boolean | null };
+export type KickbaseSquadPlayer = {
+  kb_id: number;
+  name: string;
+  position: string;
+  team_name: string | null;
+  aufgestellt: boolean;
+  einsaetze: number;
+  punkte: number;
+  schnitt: number | null;
+  schnitt_letzte5: number | null;
+  spiele: Record<string, KickbaseSquadGame>;
+};
+export type KickbaseSquadPoints = {
+  saison: string | null;
+  spieltage: number[];
+  spieler: KickbaseSquadPlayer[];
+  summe: { punkte: number; schnitt_je_spieler: number | null; je_spieltag: Record<string, number> };
+  hinweis: string;
+};
+export const getKickbaseSquadPoints = () => api<KickbaseSquadPoints>("/kickbase/kader-punkte");
+
 export type KickbaseStatus = {
   angemeldet: boolean;
   abgelaufen?: boolean;

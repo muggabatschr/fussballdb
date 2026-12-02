@@ -19,7 +19,8 @@ Großchancen, PPDA, Ballbesitz, Laufleistung (km, Sprints, je Spieler), Zweikäm
 Ballbesitz der letzten 10 Spiele eingerechnet).
 
 - Kickbase: `kickbase` für Spielerlisten (Markt, Kader), `kickbase_aufstellung` für aktuelle und beste Elf,
-  Budget und Tauschvorschläge (Verkauf plus Kauf, auch mit Formationswechsel).
+  Budget und Tauschvorschläge (Verkauf plus Kauf, auch mit Formationswechsel), `kickbase_kaderpunkte` für die
+  bisherigen Saisonpunkte der eigenen Spieler (gesamt, Schnitt, je Spieltag).
 - Wahrscheinlichkeiten nur aus `prognose`, `naechste_spiele` oder `spieltag` übernehmen, nie selbst schätzen.
   Einordnen (Form, Ausfälle, Marktquoten) ist erwünscht, die Zahlen nicht verändern.
 - Verletzte sind in den Wahrscheinlichkeiten bereits eingerechnet.
@@ -175,6 +176,19 @@ def kickbase_aufstellung() -> str:
 
     refresh_league_if_stale()
     return json.dumps(lineup(), ensure_ascii=False, default=str)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def kickbase_kaderpunkte() -> str:
+    """Kickbase, eigene Liga: Punkte der Spieler im eigenen Kader in der laufenden Saison. Je Spieler `punkte`
+    (gesamt), `einsaetze` (Spiele mit Spielminuten), `schnitt` (je Einsatz, wie in der App), `schnitt_letzte5` und
+    `spiele` (Punkte, Minuten und Gegner je Spieltag); `summe` = Kader gesamt und je Spieltag. Zählt die ganze
+    Saison des Spielers, auch vor dem Kauf (Kaufdatum ist nicht bekannt)."""
+    from fussballdb.features.kickbase_squad import squad_points
+    from fussballdb.ingest.kickbase import refresh_league_if_stale
+
+    refresh_league_if_stale()
+    return json.dumps(squad_points(), ensure_ascii=False, default=str)
 
 
 @mcp.tool(annotations=READ_ONLY)

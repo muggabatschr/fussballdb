@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { MainNav } from "@/components/MainNav";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import "./globals.css";
 
@@ -16,14 +17,6 @@ export const metadata: Metadata = {
 // Mode", Dark Reader), was u. a. die Senderlogos unlesbar macht
 export const viewport: Viewport = { colorScheme: "light dark" };
 
-const nav = [
-  { href: "/", label: "Spieltag" },
-  { href: "/tabelle", label: "Tabelle" },
-  { href: "/cl", label: "CL" },
-  { href: "/chat", label: "Chat" },
-  { href: "/kickbase", label: "Kickbase" },
-];
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
@@ -34,13 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <span className="sm:hidden">Prognosen</span>
               <span className="hidden sm:inline">Fußball-Prognosen</span>
             </Link>
-            <nav className="flex shrink-0 gap-4 text-sm text-muted">
-              {nav.map((n) => (
-                <Link key={n.href} href={n.href} className="hover:text-foreground">
-                  {n.label}
-                </Link>
-              ))}
-            </nav>
+            <MainNav />
           </div>
         </header>
         <UpdateBanner />

@@ -589,6 +589,14 @@ gesetzte Elf wird genauso gerechnet und warnt bei leeren Plätzen. Die
 Verkaufskandidaten zeigen die Position, ob der Spieler in der Elf steht, und darunter den passenden Tausch. Im
 MCP: Werkzeug `kickbase_aufstellung`.
 
+**Punkte meiner Spieler** (`features/kickbase_squad.py`, Endpunkt `/kickbase/kader-punkte`): Karte unter der
+Aufstellung mit den bisherigen Saisonpunkten jedes Spielers im eigenen Kader: Einsätze, Punkte gesamt, Schnitt je
+Einsatz (wie in der Kickbase-App), Schnitt der letzten fünf Einsätze und die Punkte je Spieltag (Gegner und
+Minuten beim Überfahren, ab 150 hervorgehoben, unter 50 rot), darunter die Summe des Kaders je Spieltag. Grundlage
+ist die Kickbase-Performance-Historie (`kb_points`); die Summen stimmen mit den Gesamtpunkten in Kickbase überein.
+Gezählt wird die ganze Saison, auch vor dem Kauf, weil der Import das Kaufdatum nicht kennt. Im MCP: Werkzeug
+`kickbase_kaderpunkte`.
+
 **Transfermarkt** (`kb_league_entry`): je Angebot Verkäufer (Manager der Liga oder Kickbase), seit wann
 angeboten, Restlaufzeit (nur Kickbase-Angebote) und Zahl der Gebote. Die Kaufkandidaten zeigen erwartete Punkte,
 Punkte je Million Angebotspreis (nicht Marktwert) und den Angebotspreis; abgelaufene Angebote fallen weg. Markt,
@@ -600,8 +608,9 @@ mit und zeigte deshalb längst verkaufte oder abgelaufene Spieler.
 **Erwartete Punkte**: Ein lineares Modell je Position (`features/kickbase_points.py`) erklärt echte
 Kickbase-Punkte aus Einsatz, Startelf, Minuten, Toren, Vorlagen, Gegentoren, zu null, Sieg/Remis und
 Karten, plus einem geglätteten Spielerwert für alles, was Understat nicht misst (Zweikämpfe, Pässe,
-Paraden). Für die Prognose werden die erwarteten Ereignisse eingesetzt: Einsatzchance aus Startelf-Quote,
-Aufstellungs-Vorschau (Ligainsider und FotMob), Ausfällen und Kickbase-Status; Tore und Vorlagen aus xG/xA skaliert mit der
+Paraden). Für die Prognose werden die erwarteten Ereignisse eingesetzt: Einsatzchance aus Startelf-Quote
+(letzte fünf Spiele des Teams; Spiele, die bei Understat fehlen, kommen aus der FotMob-Aufstellung mit Startelf
+und Minuten, zählen aber nicht für xG/xA pro 90), Aufstellungs-Vorschau (Ligainsider und FotMob), Ausfällen und Kickbase-Status; Tore und Vorlagen aus xG/xA skaliert mit der
 Torerwartung gegen den jeweiligen Gegner; Sieg-, Remis- und Zu-null-Chance aus der Spielprognose.
 Mit den tatsächlichen Ereignissen erklärt das Modell die Punkte gut (Korrelation 0,93 in 2026/27, der
 reine Punkteschnitt 0,43). Wie gut die Prognose vor dem Spiel ist, lässt sich erst nach den nächsten
@@ -931,6 +940,7 @@ nach einem Neustart von Claude Desktop.
 | `ausfaelle` | Verletzte und Gesperrte eines Teams |
 | `tabelle` | Tabelle mit xG und xPts |
 | `kickbase` | erwartete Kickbase-Punkte, Marktwert, Trend, Punkte pro Million; `auswahl` = alle, markt oder kader |
+| `kickbase_kaderpunkte` | bisherige Saisonpunkte der eigenen Kickbase-Spieler: gesamt, Schnitt je Einsatz, letzte fünf, je Spieltag |
 | `champions_league` | eine CL-Runde mit Prognosen, Tipps, Elo, Kaderwerten und Bilanz; ohne Angaben die aktuelle, mit `saison` allein die Rundenliste |
 | `wettbewerb` | Runde der 2. Bundesliga (`D2`), des DFB-Pokals (`DFB`), der CL oder der brasilianischen Série A (`BRA`) mit Prognosen und Tipps |
 | `tabelle_brasilien` | Tabelle der Série A mit Modell-Platz und Hochrechnung (Libertadores, Sudamericana, Abstieg) |
@@ -1336,6 +1346,14 @@ Was in welcher Reihenfolge entstanden ist und warum.
     Tausch- und Ausgleichsvorschläge nur noch, wenn danach eine volle Elf steht. Position der Spieler jetzt laut
     Kickbase statt laut Understat-Einsätzen (78 von 425 wichen ab, z. B. Conté MF statt ST); Namensabgleich
     verwechselt keine Brüder mehr (Said und Malek El Mala).
+45. **Startelf-Quote trotz Understat-Ausfall aktuell**: Spiele ohne Understat-Kader (ab 31.10.2026) gehen mit
+    Startelf und Minuten aus der FotMob-Aufstellung in Startelf-Quote und Einwechsel-Minuten ein (96 % der
+    Einsätze zugeordnet). Vorher blieb die Quote auf dem Stand von Ende Oktober: Tanaka (Schalke) stand mit
+    100 % Startelf und 71 erwarteten Punkten drin, obwohl er zuletzt nur eingewechselt wurde; jetzt 60 % und 41.
+46. **Punkte meiner Kickbase-Spieler**: Karte auf der Kickbase-Seite mit Saisonpunkten je Spieler (gesamt,
+    Schnitt, letzte fünf, je Spieltag) und Kadersumme; MCP-Werkzeug `kickbase_kaderpunkte`.
+47. **Hauptnavigation zeigt den aktiven Bereich** (`components/MainNav.tsx`): hervorgehoben mit Linie darunter;
+    Spiel-, Pokal-, 2.-Liga- und Tipp-Seiten zählen zu „Spieltag“.
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

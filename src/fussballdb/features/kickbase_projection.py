@@ -8,6 +8,8 @@ Kalibrieren vorliegen."""
 
 from math import exp
 
+import json
+
 import numpy as np
 import pandas as pd
 from sqlalchemy import text
@@ -41,6 +43,16 @@ FIXTURES_SQL = text(
     LEFT JOIN prediction p ON p.match_id = m.id AND p.basis = 'live' AND p.model_version NOT LIKE 'alt-%'
     WHERE s.start_year = :y AND NOT m.finished
     ORDER BY m.kickoff
+    """
+)
+# Spiele mit FotMob-Aufstellung, aber ohne Understat-Einsätze (Understat-Ausfall ab dem 31.10.2026)
+FOTMOB_GAP_SQL = text(
+    """
+    SELECT p.match_id, m.kickoff, m.home_team_id, m.away_team_id, p.lineup
+    FROM match_page p JOIN match m ON m.id = p.match_id
+    WHERE p.competition = 'BL' AND m.finished AND p.lineup IS NOT NULL AND p.lineup_type <> 'predicted'
+      AND m.kickoff > now() - make_interval(days => :days)
+      AND NOT EXISTS (SELECT 1 FROM player_match pm WHERE pm.match_id = m.id)
     """
 )
 ABSENT_SQL = text("SELECT player_id, kind FROM player_absence WHERE active AND player_id IS NOT NULL")
@@ -121,14 +133,64 @@ def start_chance(ligainsider: str | None, fotmob: str | None, p_start: float, p_
     return p_start, p_sub
 
 
+def _fotmob_apps(apps: pd.DataFrame) -> pd.DataFrame:
+    """Einsätze aus der FotMob-Aufstellung für Spiele, die bei Understat fehlen: Startelf und Minuten (aus Aus- und
+    Einwechslung), ohne xG. Sonst bliebe die Startelf-Quote auf dem Stand vor der Lücke stehen (Tanaka: bis Ende
+    Oktober Stammspieler, danach eingewechselt, trotzdem mit 100 % Startelf gerechnet). Zuordnung über den
+    vollen Namen, sonst den eindeutigen Nachnamen unter den Spielern des Teams."""
+
+    with engine.connect() as conn:
+        games = conn.execute(FOTMOB_GAP_SQL, {"days": WINDOW_DAYS}).all()
+    if not games:
+        return apps.head(0)
+    full: dict[tuple[int, str], int] = {}
+    last: dict[tuple[int, str], set[int]] = {}
+    for r in apps[["player_id", "name", "team_id"]].drop_duplicates().itertuples():
+        n = _norm(r.name)
+        full[(r.team_id, n)] = r.player_id
+        last.setdefault((r.team_id, n.split()[-1] if n else ""), set()).add(r.player_id)
+    rows = []
+    for g in games:
+        lineup = json.loads(g.lineup)
+        for side, team in (("home", g.home_team_id), ("away", g.away_team_id)):
+            t = lineup.get(side) or {}
+            for started, group in ((True, t.get("startelf") or []), (False, t.get("bank") or [])):
+                for p in group:
+                    if started:
+                        minutes = min(90, p["raus"]) if p.get("raus") else 90
+                    else:
+                        minutes = max(1, 90 - p["rein"]) if p.get("rein") else 0
+                    if not minutes:
+                        continue
+                    n = _norm(p.get("voller_name") or p.get("name") or "")
+                    pid = full.get((team, n))
+                    if pid is None:
+                        cand = last.get((team, _norm(p.get("name") or "").split()[-1] if p.get("name") else ""), set())
+                        pid = next(iter(cand)) if len(cand) == 1 else None
+                    if pid is None:
+                        continue
+                    rows.append({"match_id": g.match_id, "player_id": pid, "name": None, "team_id": team,
+                                 "position": "Sub", "started": started, "minutes": minutes, "kickoff": g.kickoff,
+                                 "src": "fotmob"})
+    out = pd.DataFrame(rows)
+    if not out.empty:
+        out["kickoff"] = pd.to_datetime(out["kickoff"], utc=True)
+    return out
+
+
 def _player_table(apps: pd.DataFrame) -> pd.DataFrame:
     """Raten pro 90 Minuten je Spieler (letzter Verein), Position, Startelf-Quote."""
+    # src "fotmob": nur Startelf und Minuten (Spiele ohne Understat), zählt für Verein und Startelf-Quote, nicht
+    # für die Raten pro 90 Minuten
+    if "src" not in apps:
+        apps = apps.assign(src="understat")
     apps = apps.sort_values("kickoff")
     last_team = apps.groupby("player_id")["team_id"].last()
     apps = apps[apps["team_id"] == apps["player_id"].map(last_team)]
-    played = apps[apps["position"] != "Sub"]
+    rated = apps[apps["src"] == "understat"]
+    played = rated[rated["position"] != "Sub"]
     pos = played.groupby("player_id")["position"].agg(lambda s: s.mode().iat[0]).map(POSITION).fillna("MF")
-    agg = apps.groupby("player_id").agg(name=("name", "last"), team_id=("team_id", "last"), minutes=("minutes", "sum"),
+    agg = rated.groupby("player_id").agg(name=("name", "last"), team_id=("team_id", "last"), minutes=("minutes", "sum"),
                                         xg=("xg", "sum"), xa=("xa", "sum"), goals=("goals", "sum"),
                                         assists=("assists", "sum"), yellow=("yellow_cards", "sum"),
                                         apps=("match_id", "nunique"))
@@ -177,7 +239,7 @@ def match_rows(matchdays: int = 1) -> pd.DataFrame:
     lineup = pd.read_sql(LINEUP_SQL, engine)
     lineup = {(r.match_id, r.player_id): r.role for r in lineup.itertuples()}
     fotmob = matchpage.lineup_names(fixtures["match_id"].tolist())
-    players = _player_table(apps)
+    players = _player_table(pd.concat([apps.assign(src="understat"), _fotmob_apps(apps)], ignore_index=True))
     # Für Kickbase zählt die Kickbase-Position (Aufstellung, Zu-null-Punkte), nicht die Spielposition laut
     # Understat: z. B. Conté spielt dort meist im Mittelfeld, Kickbase führt ihn als Stürmer
     kb_pos = kb["kb_position"].map(KB_POSITION).dropna()

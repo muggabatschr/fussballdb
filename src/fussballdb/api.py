@@ -1079,6 +1079,16 @@ def kickbase_lineup():
     return json.loads(json.dumps(lineup(), default=str))
 
 
+@app.get("/kickbase/kader-punkte")
+def kickbase_squad_points():
+    """Kickbase-Punkte des eigenen Kaders in der laufenden Saison: je Spieler und Spieltag, gesamt und im Schnitt."""
+    from fussballdb.features.kickbase_squad import squad_points
+    from fussballdb.ingest.kickbase import refresh_league_if_stale
+
+    refresh_league_if_stale()
+    return json.loads(json.dumps(squad_points(), default=str))
+
+
 class KickbaseLogin(BaseModel):
     email: str
     password: str

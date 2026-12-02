@@ -127,3 +127,35 @@ def test_matcher_keeps_brothers_apart():
     assert m.match(1, "Malek El Mala") is None  # gleicher Nachname, anderer Vorname
     assert m.match(1, "S. El Mala") == 10
     assert m.match(1, "Silas") == 11
+
+
+def test_fotmob_apps_update_start_rate_but_not_rates():
+    from fussballdb.features.kickbase_projection import _player_table
+
+    t = pd.Timestamp("2026-10-01", tz="UTC")
+    rows = [{"match_id": i, "player_id": 1, "name": "A", "team_id": 1, "position": "MF", "started": True,
+             "minutes": 90, "kickoff": t + pd.Timedelta(days=7 * i), "xg": 0.5, "xa": 0.0, "goals": 0, "assists": 0,
+             "yellow_cards": 0, "src": "understat"} for i in range(3)]
+    # Understat fehlt ab Spiel 3: laut FotMob nur noch eingewechselt
+    rows += [{"match_id": 3 + i, "player_id": 1, "name": None, "team_id": 1, "position": "Sub", "started": False,
+              "minutes": 15, "kickoff": t + pd.Timedelta(days=7 * (3 + i)), "src": "fotmob"} for i in range(2)]
+    out = _player_table(pd.DataFrame(rows)).loc[1]
+    assert out["p_start"] == 3 / 5 and out["p_sub"] == 2 / 5 and out["sub_minutes"] == 15
+    assert out["minutes"] == 270 and out["xg"] == 1.5 and out["name"] == "A"
+
+
+def test_squad_points_summary():
+    from fussballdb.features.kickbase_squad import summarize
+
+    rows = [
+        {"kb_id": 1, "name": "A", "position": 4, "team_name": "X", "lineup_pos": 9, "matchday": d, "points": p,
+         "minutes": m, "kickoff": None, "gegner": "Y", "heim": True, "saison": "2026/2027"}
+        for d, p, m in [(1, 100, 90), (2, 0, 0), (3, 200, 80)]
+    ] + [{"kb_id": 2, "name": "B", "position": 1, "team_name": "X", "lineup_pos": None, "matchday": None,
+          "points": None, "minutes": None, "kickoff": None, "gegner": None, "heim": None, "saison": None}]
+    out = summarize(pd.DataFrame(rows))
+    a, b = out["spieler"][1], out["spieler"][0]  # Torwart zuerst
+    assert b["name"] == "B" and b["punkte"] == 0 and b["schnitt"] is None and not b["aufgestellt"]
+    assert a["punkte"] == 300 and a["einsaetze"] == 2 and a["schnitt"] == 150  # Spiel ohne Minuten zählt nicht
+    assert out["spieltage"] == [1, 2, 3] and out["summe"]["je_spieltag"] == {"1": 100, "2": 0, "3": 200}
+    assert out["saison"] == "2026/2027" and out["summe"]["schnitt_je_spieler"] == 150
