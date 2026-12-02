@@ -555,11 +555,23 @@ export type MatchEvent = {
   spieler: string;
   stand?: [number, number];
 };
+/** Schuss ab 0,2 xG laut FotMob-Shotmap (keine echte Großchance, FotMob markiert die nicht je Schuss). */
+export type MatchChance = {
+  minute: number;
+  nachspiel: number | null;
+  pos: number;
+  heim: boolean;
+  xg: number;
+  ergebnis: "tor" | "gehalten" | "geblockt" | "vorbei" | "pfosten";
+  spieler: string;
+  elfmeter: boolean;
+};
 export type MatchPage = {
   art: "offiziell" | "voraussichtlich";
   aufstellung: Sides<PitchTeam> | null;
   momentum: [number, number][] | null; // Minute, Wert -100 bis 100 (> 0 = Heimteam drückt)
   ereignisse: MatchEvent[];
+  chancen?: MatchChance[] | null; // null = keine Shotmap bei FotMob
 };
 
 export const getMatchDetail = (id: number, runde?: string) => api<MatchDetail>(`/match/${id}?${q({ runde })}`);

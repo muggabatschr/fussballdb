@@ -470,6 +470,7 @@ MIGRATIONS = [
         profile jsonb NOT NULL, changes jsonb NOT NULL DEFAULT '[]')""",
     "ALTER TABLE match ADD COLUMN IF NOT EXISTS kicktipp_pos integer",
     "ALTER TABLE match_page ADD COLUMN IF NOT EXISTS colors text",
+    "ALTER TABLE match_page ADD COLUMN IF NOT EXISTS chances text",
     "ALTER TABLE prediction ADD COLUMN IF NOT EXISTS score_probs text",
     "ALTER TABLE eu_match ADD COLUMN IF NOT EXISTS home_xg double precision",
     "ALTER TABLE eu_match ADD COLUMN IF NOT EXISTS away_xg double precision",
@@ -610,6 +611,7 @@ class MatchPage(Base):
     momentum: Mapped[str | None] = mapped_column(Text)  # JSON [[Minute, Wert]], Wert > 0 = Heimteam drückt
     events: Mapped[str | None] = mapped_column(Text)  # JSON [{minute, home, type, player, score}] Tore und Platzverweise
     colors: Mapped[str | None] = mapped_column(Text)  # JSON Teamfarben {hell: {home, away}, dunkel: {…}, schrift…}
+    chances: Mapped[str | None] = mapped_column(Text)  # JSON Schüsse ab CHANCE_XG [{minute, heim, xg, ergebnis, …}]
     frozen: Mapped[bool] = mapped_column(Boolean, default=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

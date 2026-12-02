@@ -791,7 +791,7 @@ def _momentum_phases(momentum: list | None) -> list[dict] | None:
 def find_match(team: str, gegner: str | None = None, wettbewerb: str | None = None, saison: int | None = None):
     """Das jüngste angepfiffene Spiel eines Teams (optional gegen einen Gegner, in einem Wettbewerb und einer
     Saison) in Bundesliga, 2. Liga, CL, DFB-Pokal oder Brasilien. Liefert Wettbewerb, Spiel-ID und eine knappe
-    Zusammenfassung (Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise)."""
+    Zusammenfassung (Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise, Chancen ab 0,2 xG)."""
     comps = [wettbewerb.upper()] if wettbewerb else list(MATCH_COMPS)
     if any(c not in MATCH_COMPS for c in comps):
         raise ValueError(f"Wettbewerb {wettbewerb!r} gibt es nicht, möglich: {', '.join(MATCH_COMPS)}.")
@@ -841,6 +841,11 @@ def find_match(team: str, gegner: str | None = None, wettbewerb: str | None = No
             "ereignisse": [{"minute": e["minute"] + (e.get("nachspiel") or 0), "team": g["home"] if e["heim"] else g["away"],
                             "art": e["art"], "spieler": e["spieler"], "stand": e.get("stand")}
                            for e in page.get("ereignisse") or []],
+            # Schüsse ab 0,2 xG mit Minute (FotMob markiert Großchancen nicht je Schuss); None = keine Shotmap
+            "chancen_ab_0_2_xg": [{"minute": c["minute"] + (c.get("nachspiel") or 0),
+                                   "team": g["home"] if c["heim"] else g["away"], "spieler": c["spieler"],
+                                   "xg": c["xg"], "ergebnis": c["ergebnis"], **({"elfmeter": True} if c.get("elfmeter") else {})}
+                                  for c in page["chancen"]] if page.get("chancen") is not None else None,
             "formation": {side: (page["aufstellung"][side] or {}).get("formation")
                           for side in ("home", "away")} if page.get("aufstellung") else None,
         },

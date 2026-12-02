@@ -67,3 +67,24 @@ def test_start_chance_combines_sources():
     assert start_chance("alternative", "elf", 0.2, 0.1) == (0.98, 0.0)  # offizielle Aufstellung gilt allein
     assert start_chance("start", "fehlt", 0.9, 0.1) == (0.0, 0.0)
     assert start_chance(None, None, 0.7, 0.2) == (0.7, 0.2)
+
+
+def test_chances_from_shotmap():
+    from fussballdb.ingest.matchpage import parse
+
+    shot = {"teamId": 1, "playerName": "A", "min": 23, "minAdded": None, "expectedGoals": 0.4,
+            "eventType": "AttemptSaved", "isBlocked": False, "situation": "RegularPlay", "isOwnGoal": False}
+    shots = [
+        shot,
+        {**shot, "teamId": 2, "playerName": "B", "min": 45, "minAdded": 2, "isBlocked": True, "eventType": "AttemptSaved"},
+        {**shot, "expectedGoals": 0.79, "eventType": "Goal", "situation": "Penalty", "min": 60},
+        {**shot, "expectedGoals": 0.1},  # zu klein
+        {**shot, "isOwnGoal": True, "eventType": "Goal"},  # Eigentor zählt nicht
+    ]
+    page = {"general": {"homeTeam": {"id": 1}}, "content": {"shotmap": {"shots": shots}}}
+    c = parse(page)["chances"]
+    assert [(x["minute"], x["heim"], x["ergebnis"]) for x in c] == [(23, True, "gehalten"), (45, False, "geblockt"),
+                                                                     (60, True, "tor")]
+    assert c[1]["nachspiel"] == 2 and c[1]["pos"] == 45.2 and c[2]["elfmeter"] and c[0]["xg"] == 0.4
+    # ohne Shotmap (ältere Spiele): keine Daten statt keine Chancen
+    assert parse({"general": {"homeTeam": {"id": 1}}, "content": {"shotmap": {"shots": []}}})["chances"] is None

@@ -154,7 +154,7 @@ export const tools = {
     description:
       "Ein gespieltes oder laufendes Spiel im Detail: Ergebnis, Spielstatistik (xG, Schüsse, Ballbesitz, Zweikämpfe, " +
       "Laufleistung …), Momentum laut FotMob (wer wann Druck gemacht hat, je Viertelstunde zusammengefasst), Tore und " +
-      "Platzverweise mit Minute, Formationen. Nutzen bei Fragen nach Momentum, Spielverlauf, Druckphasen, " +
+      "Platzverweise mit Minute, Chancen ab 0,2 xG mit Minute, Schütze und Ausgang (keine echten Großchancen), Formationen. Nutzen bei Fragen nach Momentum, Spielverlauf, Druckphasen, " +
       "Statistik oder Aufstellung eines Spiels. Bundesliga, 2. Liga, Champions League, DFB-Pokal, Brasilien. Ohne " +
       "gegner das jüngste Spiel des Teams. Der Nutzer sieht Momentum-Grafik, Statistik und Aufstellung als Karte; " +
       "die Zahlen nicht wiederholen, sondern einordnen.",

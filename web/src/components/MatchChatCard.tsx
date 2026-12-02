@@ -42,7 +42,7 @@ export function MatchChatCard({ d }: { d: MatchChatData }) {
         {page?.momentum && (
           <div className="space-y-1.5">
             <h3 className="text-sm font-medium">Momentum</h3>
-            <Momentum data={page.momentum} events={page.ereignisse} home={g.home} away={g.away} />
+            <Momentum data={page.momentum} events={page.ereignisse} chances={page.chancen} home={g.home} away={g.away} />
             <p className="text-xs text-muted">
               Laut FotMob: Welle nach oben für {shortName(g.home)}, nach unten für {shortName(g.away)}.
             </p>

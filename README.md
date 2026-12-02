@@ -337,7 +337,13 @@ Kapitän, Tore, Vorlagen, Karten und Auswechselminute; darunter die Eingewechsel
 Aufstellung (etwa zwei Tage vorher), rund eine Stunde vor dem Anpfiff die offizielle; solange es keine
 FotMob-Aufstellung gibt, steht die von Ligainsider da. Das Momentum zeigt je Minute, wer Druck gemacht hat
 (als Welle in den Teamfarben, nach oben Heim, nach unten Gast, leicht geglättet über die Nachbarminuten), mit Toren, Platzverweisen und vergebenen Elfmetern an der Zeitachse. Beim Überfahren mit Maus oder Finger
-zeigt eine Linie die Spielminute (Nachspielzeit als „45+“ bzw. „90+“), das drückende Team und den Wert.
+zeigt eine Linie die Spielminute (Nachspielzeit als „45+“ bzw. „90+“), das drückende Team, den Wert und die
+Chancen dieser Minute. **Chancen** (Spalte `chances`): Schüsse ab 0,2 xG aus FotMobs Shotmap (ab 2020/21) als
+Kreise direkt über bzw. unter dem Graphen, größer je mehr xG, gefüllt bei Pfostenschüssen; Tore und Elfmeter
+haben ihre eigenen Marken. Echte Großchancen kennzeichnet FotMob nicht je Schuss, nur als Zahl je Spiel; ein
+xG-Schwellenwert bildet sie nur grob nach (bei 0,2 im Schnitt eine je Team zu wenig, ein Drittel der Teams exakt,
+geprüft an 30 Spielen), deshalb heißen sie „Chancen ab 0,2 xG“. Nach einer Änderung am Parser wertet
+`matchpage.reparse()` alle gespeicherten Seiten aus dem Zwischenspeicher neu aus.
 Gespielte Spiele werden einmal geladen und eingefroren. Die laufende Saison kommt mit dem Update, ältere
 Bundesliga-Saisons mit `fussballdb aufstellungen -s 2024` (~1 s je Spiel). Geladen ist die Bundesliga ab
 2014/15: Aufstellung und Formation für alle Spiele, Noten und Spieler des Spiels ab 2016/17 (2015/16 nur
@@ -932,7 +938,7 @@ nach einem Neustart von Claude Desktop.
 | `naechste_spiele` | kommende Spiele mit Prognose und Tipp |
 | `spieltag` | ganzer Spieltag (Saison = Startjahr) mit Tipps, Punkten und Bilanz; `tipprunde` = Tipps und Punkte nach der Regel dieser Kicktipp-Runde |
 | `spielberichte` | Spielberichte durchsuchen (Frage, Team, Saison, `neueste_zuerst`) für Verläufe und Zusammenfassungen |
-| `spieldetails` | ein Spiel im Detail (Team, optional Gegner, Wettbewerb, Saison): Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise, Formationen, Link zur Spielseite |
+| `spieldetails` | ein Spiel im Detail (Team, optional Gegner, Wettbewerb, Saison): Ergebnis, Statistik, Momentum je Viertelstunde, Tore und Platzverweise, Chancen ab 0,2 xG mit Minute, Formationen, Link zur Spielseite |
 | `spielerform` | formstärkste Spieler eines Teams (Team, Anzahl Spiele): FotMob-Note im Schnitt und je Spiel, Tore, Vorlagen, Kickbase-Punkte, xG/xA |
 | `tipprunden` | hinterlegte Kicktipp-Runden mit Punkteregel; mit `runde` die Extratipps mit Prognose |
 | `prognose` | Wahrscheinlichkeiten, erwartete Tore, wahrscheinlichste Ergebnisse, Tipp, Begründung, Ausfälle |
@@ -1356,6 +1362,8 @@ Was in welcher Reihenfolge entstanden ist und warum.
 47. **Hauptnavigation zeigt den aktiven Bereich** (`components/MainNav.tsx`): hervorgehoben mit Linie darunter;
     Spiel-, Pokal-, 2.-Liga- und Tipp-Seiten zählen zu „Spieltag“.
 48. **Momentum mit Spielminute**: Beim Überfahren der Grafik erscheinen Minute, drückendes Team und Wert.
+49. **Chancen im Momentum**: Schüsse ab 0,2 xG als Kreise an der Kurve und in der Überfahr-Anzeige, auch in
+    `spieldetails` und im Chat (`chancen_ab_0_2_xg`).
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

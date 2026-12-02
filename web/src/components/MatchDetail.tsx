@@ -555,11 +555,18 @@ export function MatchDetailView({
       {d.spielfeld?.momentum && (
         <Section title="Momentum">
           <TeamColors colors={d.farben}>
-            <Momentum data={d.spielfeld.momentum} events={d.spielfeld.ereignisse} home={g.home} away={g.away} />
+            <Momentum data={d.spielfeld.momentum} events={d.spielfeld.ereignisse} chances={d.spielfeld.chancen} home={g.home} away={g.away} />
           </TeamColors>
           <p className="mt-2 text-xs text-muted">
             Laut FotMob: wer in welcher Minute Druck gemacht hat (Ballbesitz in gefährlichen Zonen, Schüsse,
             Standards). Welle nach oben für {shortName(g.home)}, nach unten für {shortName(g.away)}.
+            {d.spielfeld.chancen ? (
+              <>
+                {" "}
+                Kreise: Chancen ab 0,2 xG ohne Tor (größer = mehr xG, gefüllt = Pfosten); FotMob kennzeichnet echte
+                Großchancen nicht je Schuss.
+              </>
+            ) : null}
           </p>
         </Section>
       )}

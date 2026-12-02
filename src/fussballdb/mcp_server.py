@@ -221,7 +221,9 @@ def champions_league(saison: int | None = None, runde: int | None = None) -> str
 def spieldetails(team: str, gegner: str | None = None, wettbewerb: str | None = None, saison: int | None = None) -> str:
     """Ein gespieltes oder laufendes Spiel im Detail: Ergebnis, Spielstatistik (xG, Schüsse, Ballbesitz,
     Zweikämpfe, Laufleistung …), Momentum laut FotMob je Viertelstunde (mittel > 0 = Heimteam drückt, Werte
-    -100 bis 100), Tore und Platzverweise mit Minute, Formationen. Ohne gegner das jüngste Spiel des Teams.
+    -100 bis 100), Tore und Platzverweise mit Minute, Chancen ab 0,2 xG mit Minute, Schütze, xG und Ausgang
+    (`chancen_ab_0_2_xg`; keine echten Großchancen, die gibt es nur als Zahl je Spiel in der Statistik),
+    Formationen. Ohne gegner das jüngste Spiel des Teams.
     wettbewerb: BL, D2, CL, DFB oder BRA (ohne Angabe alle), saison = Startjahr. Link zur Spielseite mit der
     Momentum-Grafik: http://localhost:3010 plus link."""
     from fussballdb.api import find_match

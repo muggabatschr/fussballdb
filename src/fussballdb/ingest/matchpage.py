@@ -8,6 +8,10 @@ etwa eine Stunde vor dem Anpfiff die offizielle.
 Momentum: FotMobs Kurve je Minute von -100 bis 100 (> 0 = Heimteam drückt), dazu Tore und Platzverweise als
 Marken auf der Zeitachse.
 
+Chancen: Schüsse ab CHANCE_XG (0,2) aus FotMobs Shotmap mit Minute, Schütze, xG und Ausgang. FotMob markiert
+Großchancen nicht je Schuss, nur als Zahl je Spiel; ein xG-Schwellenwert bildet sie nur grob nach (bei 0,2 im
+Schnitt eine Großchance je Team zu wenig, nur ein Drittel der Teams exakt), deshalb heißen sie „Chancen ab 0,2 xG“.
+
 Teamfarben: FotMob wählt sie je Spiel so, dass sich Heim und Gast unterscheiden, für hellen und dunklen Modus
 mit passender Schriftfarbe. Ohne Spielseite (Spiele weiter in der Zukunft) gilt die Stammfarbe des Teams, die
 Farbe, die es bei FotMob am häufigsten als Heimteam hatte (team_colors).
@@ -30,6 +34,8 @@ from fussballdb.ingest import venues
 
 BEFORE = timedelta(days=2)  # offene Spiele so weit im Voraus (voraussichtliche Aufstellung)
 CARD = {"Yellow": "gelb", "Red": "rot", "YellowRed": "gelbrot"}
+CHANCE_XG = 0.2  # Schüsse ab diesem xG gelten als Chance
+SHOT = {"Goal": "tor", "AttemptSaved": "gehalten", "Miss": "vorbei", "Post": "pfosten"}
 
 
 def _player(p: dict) -> dict:
@@ -62,6 +68,23 @@ def _team(t: dict) -> dict:
             "bank": [_player(p) for p in t.get("subs") or []]}
 
 
+def _chances(content: dict, home: dict) -> list[dict] | None:
+    """Schüsse ab CHANCE_XG (ohne Eigentore) aus der Shotmap; None, wenn die Seite keine Shotmap hat."""
+    shots = (content.get("shotmap") or {}).get("shots")
+    if not shots or not home.get("id"):  # leere Shotmap (vor 2020/21): keine Daten, nicht „keine Chancen“
+        return None
+    out = []
+    for s in shots:
+        if s.get("isOwnGoal") or (s.get("expectedGoals") or 0) < CHANCE_XG:
+            continue
+        added = s.get("minAdded") or None
+        result = "geblockt" if s.get("isBlocked") and s.get("eventType") != "Goal" else SHOT.get(s.get("eventType"), "vorbei")
+        out.append({"minute": s.get("min"), "nachspiel": added, "pos": (s.get("min") or 0) + (added or 0) / 10,
+                    "heim": s.get("teamId") == home["id"], "xg": round(s["expectedGoals"], 2), "ergebnis": result,
+                    "spieler": s.get("playerName"), "elfmeter": s.get("situation") == "Penalty"})
+    return sorted(out, key=lambda c: c["pos"])
+
+
 def parse(page: dict) -> dict:
     """Aufstellung, Momentum und Ereignisse aus den Daten einer FotMob-Spielseite (__NEXT_DATA__)."""
     content = page.get("content") or {}
@@ -85,12 +108,13 @@ def parse(page: dict) -> dict:
         elif e.get("type") == "MissedPenalty":
             events.append({"minute": e.get("time"), "nachspiel": e.get("overloadTime") or None, "pos": minute,
                            "heim": e.get("isHome"), "art": "elfmeter_vergeben", "spieler": name})
+    chances = _chances(content, (page.get("general") or {}).get("homeTeam") or {})
     tc = (page.get("general") or {}).get("teamColors") or {}
     colors = ({"hell": tc.get("lightMode"), "dunkel": tc.get("darkMode"),
                "schrift_hell": tc.get("fontLightMode"), "schrift_dunkel": tc.get("fontDarkMode")}
               if tc.get("lightMode") else None)
     return {"lineup_type": lu.get("lineupType"), "lineup": lineup, "momentum": momentum or None, "events": events,
-            "colors": colors}
+            "colors": colors, "chances": chances}
 
 
 def _fetch(comp: str, match_id: int, fotmob_id: int, finished: bool, now: datetime) -> dict | None:
@@ -103,7 +127,9 @@ def _fetch(comp: str, match_id: int, fotmob_id: int, finished: bool, now: dateti
             "lineup": json.dumps(p["lineup"], ensure_ascii=False) if p["lineup"] else None,
             "momentum": json.dumps(p["momentum"]) if p["momentum"] else None,
             "events": json.dumps(p["events"], ensure_ascii=False),
-            "colors": json.dumps(p["colors"]) if p["colors"] else None, "frozen": finished, "fetched_at": now}
+            "colors": json.dumps(p["colors"]) if p["colors"] else None,
+            "chances": json.dumps(p["chances"], ensure_ascii=False) if p["chances"] is not None else None,
+            "frozen": finished, "fetched_at": now}
 
 
 def ingest(session: Session, log=print) -> int:
@@ -301,15 +327,17 @@ def lineup_names(match_ids: list[int]) -> dict[tuple[int, bool], dict]:
 
 
 def for_match(competition: str, match_id: int) -> dict | None:
-    """Für die Detailseite: {"art", "aufstellung", "momentum", "ereignisse"} oder None."""
+    """Für die Detailseite: {"art", "aufstellung", "momentum", "ereignisse", "chancen"} oder None (chancen None =
+    keine Shotmap)."""
     from fussballdb.db.session import engine
 
     with engine.connect() as conn:
-        r = conn.execute(text("SELECT lineup_type, lineup, momentum, events FROM match_page "
+        r = conn.execute(text("SELECT lineup_type, lineup, momentum, events, chances FROM match_page "
                               "WHERE competition = :c AND match_id = :m"), {"c": competition, "m": match_id}).first()
     if not r or not (r.lineup or r.momentum):
         return None
     return {"art": "voraussichtlich" if r.lineup_type == "predicted" else "offiziell",
             "aufstellung": json.loads(r.lineup) if r.lineup else None,
             "momentum": json.loads(r.momentum) if r.momentum else None,
-            "ereignisse": json.loads(r.events) if r.events else []}
+            "ereignisse": json.loads(r.events) if r.events else [],
+            "chancen": json.loads(r.chances) if r.chances else None}
