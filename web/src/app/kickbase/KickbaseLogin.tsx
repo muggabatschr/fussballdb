@@ -6,7 +6,7 @@ import { Card } from "@/components/Card";
 import type { KickbaseStatus } from "@/lib/api";
 
 const date = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "?";
+  iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }) : "?";
 
 /** Kickbase-Anmeldung im Tab: E-Mail und Passwort gehen nur einmal an Kickbase, gespeichert wird nur das Token. */
 export function KickbaseLogin({ initial }: { initial: KickbaseStatus }) {

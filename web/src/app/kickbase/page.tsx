@@ -3,6 +3,7 @@ import { ErrorBox } from "@/components/Card";
 import { getKickbaseLineup, getKickbaseProjections, getKickbaseStatus, load } from "@/lib/api";
 import { KickbaseLogin } from "./KickbaseLogin";
 import { KickbaseLineup } from "./KickbaseLineup";
+import { KickbaseRefresh } from "./KickbaseRefresh";
 import { KickbaseTable } from "./KickbaseTable";
 
 async function Content({ searchParams }: { searchParams: PageProps<"/kickbase">["searchParams"] }) {
@@ -14,6 +15,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/kickbase">[
   return (
     <div className="space-y-4">
       <KickbaseLogin initial={status} />
+      {status.angemeldet && <KickbaseRefresh status={status} />}
       {status.angemeldet && <KickbaseLineup l={lineup} />}
       <KickbaseTable rows={rows} matchdays={matchdays} swaps={status.angemeldet ? lineup.tausch ?? [] : []} />
     </div>

@@ -14,3 +14,13 @@ export const kickoff = (iso: string) =>
   });
 
 export const teamHref = (name: string) => `/team/${encodeURIComponent(name)}`;
+
+/** Zeitspanne in Millisekunden kurz auf Deutsch: „40 Min.“, „5 Std.“, „3 Tage“. */
+export const span = (ms: number) => {
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 60) return `${min} Min.`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} Std.`;
+  const d = Math.round(h / 24);
+  return `${d} ${d === 1 ? "Tag" : "Tage"}`;
+};

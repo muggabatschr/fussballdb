@@ -136,7 +136,9 @@ def sql(abfrage: str) -> str:
 def kickbase(spieltage: int = 3, auswahl: str = "alle", position: str | None = None, anzahl: int = 25) -> str:
     """Kickbase: erwartete Punkte je Spieler für die nächsten Spieltage mit Marktwert, Trend (7 Tage),
     Punkten pro Million, Einsatzchance und Ausfällen. auswahl: "alle", "markt" (Transfermarkt der eigenen
-    Liga) oder "kader" (eigener Kader). position: TW, ABW, MF, ST."""
+    Liga) oder "kader" (eigener Kader). position: TW, ABW, MF, ST. Markt: markt_preis = Angebotspreis,
+    punkte_pro_preis = Punkte je Million Angebotspreis, markt_verkaeufer = anbietender Manager (leer = Kickbase),
+    markt_seit = eingestellt am, markt_ablauf = Ende des Kickbase-Angebots, markt_gebote = Zahl der Gebote."""
     from fussballdb.features.kickbase_projection import projections
 
     df = projections(max(1, min(spieltage, 5)))
@@ -145,25 +147,32 @@ def kickbase(spieltage: int = 3, auswahl: str = "alle", position: str | None = N
     df = df[df["kb_punkte"].notna()]
     if auswahl == "markt":
         df = df[df["markt_preis"].notna() & ~df["im_kader"]]
+    df = df.assign(punkte_pro_preis=(df["kb_punkte"] / (df["markt_preis"] / 1e6)).where(df["markt_preis"] > 0).round(1))
     elif auswahl == "kader":
         df = df[df["im_kader"]]
     if position:
         df = df[df["position"] == position.upper()]
     cols = ["name", "team_name", "position", "kb_punkte", "punkte_pro_mio", "marktwert", "trend_7t", "einsatz",
-            "tore", "vorlagen", "zu_null", "ausfall", "markt_preis", "im_kader", "aufgestellt", "gegner"]
-    return df.sort_values("kb_punkte", ascending=False)[cols].head(anzahl).to_json(orient="records", force_ascii=False)
+            "tore", "vorlagen", "zu_null", "ausfall", "markt_preis", "punkte_pro_preis", "markt_verkaeufer", "markt_seit", "markt_ablauf", "markt_gebote",
+            "im_kader", "aufgestellt", "gegner"]
+    return df.sort_values("kb_punkte", ascending=False)[cols].head(anzahl).to_json(orient="records", force_ascii=False,
+                                                                                    date_format="iso")
 
 
 @mcp.tool(annotations=READ_ONLY)
 def kickbase_aufstellung() -> str:
     """Kickbase, eigene Liga, nächster Spieltag: die in Kickbase gesetzte Elf (`aktuell`, Formation und erwartete
     Punkte, Ausfälle zählen 0), die beste Elf aus dem eigenen Kader (`formation`, `elf`, `bank`, `fehlt` = leere
-    Plätze mangels fitter Spieler), das Budget (negativ = keine Punkte am Spieltag) und `tausch`: je Kaderspieler
-    der Kauf vom Transfermarkt, der die beste Elf am meisten verbessert, auch mit Formationswechsel
-    (`formation_vorher`/`formation_nachher`), nur wenn das Budget danach nicht negativ ist (Verkauf an Kickbase zum
-    Marktwert, Kauf zum Angebotspreis)."""
+    Plätze mangels fitter Spieler), das Budget (negativ = keine Punkte am Spieltag) und `tausch`: Käufe vom
+    Transfermarkt, die die beste Elf verbessern, bezahlt aus Budget plus `verkaeufe` (keiner, einer oder zwei
+    Spieler an Kickbase zum Marktwert), auch mit Formationswechsel (`formation_vorher`/`formation_nachher`), nur
+    wenn das Budget danach nicht negativ ist und der Kader nicht zu groß wird (Kauf zum Angebotspreis,
+    `kauf_verkaeufer` = anbietender Manager, leer = Kickbase). Bei negativem Budget `ausgleich`: die Verkäufe mit
+    dem kleinsten Punktverlust. Markt und Kader werden neu geladen, wenn älter als 15 Minuten."""
     from fussballdb.features.kickbase_lineup import lineup
+    from fussballdb.ingest.kickbase import refresh_league_if_stale
 
+    refresh_league_if_stale()
     return json.dumps(lineup(), ensure_ascii=False, default=str)
 
 

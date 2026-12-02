@@ -570,11 +570,22 @@ Reichen die fitten Spieler für keine Formation, bleiben Plätze „leer“. Ver
 stehen rot darüber und spielen nicht mit. Das Budget steht darüber (`kb_league_info`); ist es negativ, gibt es
 am Spieltag keine Punkte.
 
-**Tauschvorschläge**: je Kaderspieler der Kauf vom eigenen Transfermarkt, der die beste Elf am meisten
-verbessert, auch wenn dafür die Formation wechselt (Mittelfeldspieler raus, Stürmer rein, 4-4-2 → 4-3-3).
-Gerechnet mit dem Verkauf an Kickbase zum Marktwert und dem Angebotspreis auf dem Markt (Gebote können höher
-liegen); nur Tausche, nach denen das Budget nicht negativ ist. Die Verkaufskandidaten zeigen die Position, ob der
-Spieler in der Elf steht, und darunter den passenden Tausch. Im MCP: Werkzeug `kickbase_aufstellung`.
+**Tauschvorschläge**: Käufe vom eigenen Transfermarkt, die die beste Elf verbessern, bezahlt aus dem aktuellen
+Budget plus dem Erlös aus keinem, einem oder zwei Verkäufen an Kickbase (Marktwert), auch wenn dafür die Formation
+wechselt (Mittelfeldspieler raus, Stürmer rein, 4-4-2 → 4-3-3). Je Kaufspieler die Variante mit den meisten
+Punkten, bei Gleichstand mit weniger Verkäufen. Gekauft wird zum Angebotspreis (Gebote können höher liegen); nur
+Tausche, nach denen das Budget nicht negativ ist und der Kader nicht über die Höchstzahl wächst. Ist das Budget
+negativ, steht beim Budget, welche ein oder zwei Verkäufe es mit dem kleinsten Punktverlust ausgleichen. Die
+Verkaufskandidaten zeigen die Position, ob der Spieler in der Elf steht, und darunter den passenden Tausch. Im
+MCP: Werkzeug `kickbase_aufstellung`.
+
+**Transfermarkt** (`kb_league_entry`): je Angebot Verkäufer (Manager der Liga oder Kickbase), seit wann
+angeboten, Restlaufzeit (nur Kickbase-Angebote) und Zahl der Gebote. Die Kaufkandidaten zeigen erwartete Punkte,
+Punkte je Million Angebotspreis (nicht Marktwert) und den Angebotspreis; abgelaufene Angebote fallen weg. Markt,
+Kader und Budget lädt die Seite neu, wenn sie älter als 15 Minuten sind (3 Anfragen an Kickbase); der Knopf
+„Aktualisieren“ holt sie sofort, höchstens alle 2 Minuten (Endpunkt `/kickbase/aktualisieren`, sonst 429 mit
+`naechster_abruf`; der letzte Abruf steht in `kb_league_info.fetched_at`). Vorher lief der Markt nur einmal am Tag
+mit und zeigte deshalb längst verkaufte oder abgelaufene Spieler.
 
 **Erwartete Punkte**: Ein lineares Modell je Position (`features/kickbase_points.py`) erklärt echte
 Kickbase-Punkte aus Einsatz, Startelf, Minuten, Toren, Vorlagen, Gegentoren, zu null, Sieg/Remis und
@@ -1308,6 +1319,9 @@ Was in welcher Reihenfolge entstanden ist und warum.
     Dabei gefunden: Kickbase-Punkte waren bei zwei gleichen Ergebnissen am selben Tag oder vor dem
     Ergebnis-Import keinem Spiel zugeordnet (534 Einträge der laufenden Saison, u. a. ganz Spieltag 11); jetzt
     über Datum und Verein mit Ergebnisprüfung, Lücken werden beim Import nachgetragen.
+43. **Kickbase-Markt aktuell und mit Details**: Markt lädt nach 15 Minuten neu, Knopf „Aktualisieren“ mit
+    2-Minuten-Sperre, Verkäufer, Angebotsdauer und Gebote je Angebot, Pkt/Mio auf den Angebotspreis; Tausch mit
+    Budget plus bis zu zwei Verkäufen oder ganz ohne Verkauf, Ausgleich bei negativem Budget.
 Offen:
 
 - **Alternativtipp am Saisonende 2026/27 auswerten** (`fussballdb alternativ-bilanz`, nur Zeilen mit live):

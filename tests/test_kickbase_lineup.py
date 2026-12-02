@@ -46,9 +46,30 @@ def test_current_lineup_counts_injured_as_zero():
 
 def test_swap_can_change_formation_and_respects_budget():
     market = pd.DataFrame([player(40, "ST", 80, preis=5e6), player(41, "ST", 90, preis=50e6)])
-    out = swaps(squad(), market, money=0.0)
-    assert out and out[0]["kauf"] == "P40"  # P41 wäre besser, ist aber nicht bezahlbar
+    out = swaps(squad(), market, money=0.0, max_players=12)
+    assert out and out[0]["kauf"] == "P40"  # P41 wäre besser, ist aber selbst mit zwei Verkäufen nicht bezahlbar
     assert all(s["budget_danach"] >= 0 for s in out)
+
+
+def test_buy_without_sale_and_two_sales():
+    market = pd.DataFrame([player(40, "ST", 80, preis=5e6), player(41, "ST", 95, preis=25e6)])
+    # genug Geld und ein freier Platz: P40 ohne Verkauf (füllt die leere Stelle)
+    out = swaps(squad(), market, money=6e6, max_players=13)
+    p40 = next(s for s in out if s["kauf"] == "P40")
+    assert p40["verkaeufe"] == [] and p40["budget_danach"] == 1e6
+    # P41 kostet 25 Mio: 6 Mio Budget + zwei Verkäufe zu je 10 Mio reichen, einer nicht
+    p41 = next(s for s in out if s["kauf"] == "P41")
+    assert len(p41["verkaeufe"]) == 2 and p41["budget_danach"] >= 0
+
+
+def test_balance_negative_budget_with_least_loss():
+    from fussballdb.features.kickbase_lineup import balance
+
+    sq = squad()
+    sq.loc[sq["player_id"] == 31, "marktwert"] = 3e6  # verletzt, kostet keine Punkte
+    out = balance(sq, -2e6)
+    assert [v["name"] for v in out["verkaeufe"]] == ["P31"] and out["weniger_punkte"] == 0
+    assert balance(sq, 1e6) is None
 
 
 def test_match_for_uses_team_and_checks_score():

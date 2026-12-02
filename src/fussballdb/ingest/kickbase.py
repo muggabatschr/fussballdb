@@ -87,8 +87,10 @@ def status() -> dict:
             expired = datetime.fromisoformat(s["expires"].replace("Z", "+00:00")) < datetime.now(timezone.utc)
         except ValueError:
             pass
+    last, nxt = league_fetched_at(), next_refresh()
     return {"angemeldet": not expired, "abgelaufen": expired, "gueltig_bis": s.get("expires"),
-            "ligen": s.get("leagues") or [], "liga": s.get("league_id")}
+            "ligen": s.get("leagues") or [], "liga": s.get("league_id"),
+            "markt_stand": last.isoformat() if last else None, "naechster_abruf": nxt.isoformat() if nxt else None}
 
 
 def choose_league(league_id: str) -> None:
@@ -282,15 +284,70 @@ def ingest_league(session: Session) -> dict:
     squad_resp = get(f"/v4/leagues/{league_id}/squad")
     squad = squad_resp.get("it", [])
     budget = get(f"/v4/leagues/{league_id}/me/budget").get("b")
+    now = datetime.now(timezone.utc)
     for p in market:
+        # u = anbietender Manager (fehlt bei Angeboten von Kickbase selbst), dt = eingestellt, exs = Sekunden bis
+        # zum Ablauf (nur Kickbase-Angebote), ofc = Zahl der Gebote
+        seller = ((p.get("u") or {}).get("n") or "").strip() or None
+        listed = datetime.fromisoformat(p["dt"].replace("Z", "+00:00")) if p.get("dt") else None
         session.add(KbLeagueEntry(league_id=league_id, kb_id=int(p["i"]), kind="markt", price=p.get("prc"),
-                                  expires_in=p.get("exs")))
+                                  expires_in=p.get("exs"), seller=seller, listed_at=listed, offers=p.get("ofc"),
+                                  expires_at=now + timedelta(seconds=p["exs"]) if p.get("exs") else None))
     for p in squad:
         # lo = Platz in der aufgestellten Elf (0 = Torwart … 10), fehlt bei Bankspielern
         session.add(KbLeagueEntry(league_id=league_id, kb_id=int(p["i"]), kind="kader", price=p.get("mv"),
                                   lineup_pos=p.get("lo")))
     session.add(KbLeagueInfo(league_id=league_id, budget=budget, max_players=squad_resp.get("mppu")))
     return {"markt": len(market), "kader": len(squad), "budget": budget}
+
+
+_refresh_lock = __import__("threading").Lock()
+AUTO_REFRESH = timedelta(minutes=15)  # Markt beim Öffnen der Seite neu laden, wenn älter
+MANUAL_COOLDOWN = timedelta(minutes=2)  # Knopf „Aktualisieren“: frühestens wieder nach dieser Zeit
+
+
+def league_fetched_at() -> datetime | None:
+    """Letzter Abruf von Markt, Kader und Budget (steht in der Datenbank, überlebt Neustarts)."""
+    from fussballdb.db.session import engine
+
+    with engine.connect() as conn:
+        return conn.execute(text("SELECT max(fetched_at) FROM kb_league_info")).scalar()
+
+
+def next_refresh() -> datetime | None:
+    """Ab wann der Knopf wieder abrufen darf; None = sofort."""
+    last = league_fetched_at()
+    return last + MANUAL_COOLDOWN if last and last + MANUAL_COOLDOWN > datetime.now(timezone.utc) else None
+
+
+def refresh_league(max_age: timedelta) -> bool:
+    """Markt, Kader und Budget der Liga neu laden (3 Anfragen), wenn der letzte Abruf älter als max_age ist.
+    Gleichzeitige Aufrufe laden nur einmal. Fehler gehen an den Aufrufer."""
+    from fussballdb.db.session import session_scope
+
+    if not _refresh_lock.acquire(blocking=False):
+        return False
+    try:
+        last = league_fetched_at()
+        if last is not None and last > datetime.now(timezone.utc) - max_age:
+            return False
+        with session_scope() as s:
+            ingest_league(s)
+        return True
+    finally:
+        _refresh_lock.release()
+
+
+def refresh_league_if_stale(max_age: timedelta = AUTO_REFRESH) -> bool:
+    """Beim Öffnen der Seite: der Markt ändert sich laufend (Angebote laufen ab, Spieler werden gekauft), der
+    Tageslauf allein reicht dafür nicht. Fehler (kein Zugang, Kickbase nicht erreichbar) werden geschluckt: dann
+    bleibt der letzte Stand stehen."""
+    if not has_session():
+        return False
+    try:
+        return refresh_league(max_age)
+    except Exception:
+        return False
 
 
 def session_info_league() -> str:

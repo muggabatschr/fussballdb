@@ -1,6 +1,7 @@
 """REST-API über Datenbank und Prognosemodell (für die Web-App)."""
 
 import json
+from datetime import timedelta
 import os
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -1061,16 +1062,20 @@ def news_search(q: str = "", team: str | None = None, tage: Annotated[int, Query
 def kickbase_projections(matchdays: Annotated[int, Query(ge=1, le=10)] = 1):
     """Erwartete Ereignisse je Spieler für die nächsten Spieltage (Einsatz, Tore, Vorlagen, Zu null, Gelb)."""
     from fussballdb.features.kickbase_projection import projections
+    from fussballdb.ingest.kickbase import refresh_league_if_stale
 
+    refresh_league_if_stale()
     df = projections(matchdays)
-    return json.loads(df.to_json(orient="records", force_ascii=False)) if not df.empty else []
+    return json.loads(df.to_json(orient="records", force_ascii=False, date_format="iso")) if not df.empty else []
 
 
 @app.get("/kickbase/aufstellung")
 def kickbase_lineup():
     """Beste Elf aus dem eigenen Kickbase-Kader für den nächsten Spieltag, dazu Ausfälle im Kader."""
     from fussballdb.features.kickbase_lineup import lineup
+    from fussballdb.ingest.kickbase import refresh_league_if_stale
 
+    refresh_league_if_stale()
     return json.loads(json.dumps(lineup(), default=str))
 
 
@@ -1104,6 +1109,27 @@ def kickbase_login(body: KickbaseLogin):
     except Exception:
         raise ValueError("Kickbase ist gerade nicht erreichbar. Bitte später noch einmal versuchen.") from None
     ensure_in_background(on_done=_reload_model, only={"kickbase"}, force=True)
+    return kickbase.status()
+
+
+@app.post("/kickbase/aktualisieren")
+def kickbase_refresh():
+    """Knopf „Aktualisieren“: Markt, Kader und Budget sofort neu laden, höchstens alle 2 Minuten (Kickbase hat
+    Abruflimits; der letzte Abruf steht in der Datenbank). Zu früh: 429 mit naechster_abruf."""
+    from fussballdb.ingest import kickbase
+
+    if not kickbase.has_session():
+        raise ValueError("Nicht bei Kickbase angemeldet.")
+    nxt = kickbase.next_refresh()
+    if nxt:
+        return JSONResponse(status_code=429, content={
+            "detail": "Gerade erst abgerufen, bitte kurz warten.", **kickbase.status()})
+    try:
+        kickbase.refresh_league(timedelta(0))
+    except kickbase.KickbaseAuthError as exc:
+        raise ValueError(f"Kickbase-Anmeldung abgelaufen: {exc}") from None
+    except Exception:
+        raise ValueError("Kickbase ist gerade nicht erreichbar. Bitte später noch einmal versuchen.") from None
     return kickbase.status()
 
 

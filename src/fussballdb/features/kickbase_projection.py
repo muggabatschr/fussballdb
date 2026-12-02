@@ -58,11 +58,15 @@ KB_SQL = text(
     SELECT k.kb_id, k.player_id, k.status AS kb_status, k.market_value, k.mv_trend, k.avg_points, k.total_points,
            (SELECT v.value FROM kb_market_value v WHERE v.kb_id = k.kb_id AND v.day <= current_date - 7
             ORDER BY v.day DESC LIMIT 1) AS mv_7d,
-           (SELECT e.price FROM kb_league_entry e WHERE e.kb_id = k.kb_id AND e.kind = 'markt' LIMIT 1) AS markt_preis,
-           (SELECT e.expires_in FROM kb_league_entry e WHERE e.kb_id = k.kb_id AND e.kind = 'markt' LIMIT 1) AS markt_ablauf,
+           mk.price AS markt_preis, mk.seller AS markt_verkaeufer, mk.listed_at AS markt_seit,
+           mk.expires_at AS markt_ablauf, mk.offers AS markt_gebote, mk.fetched_at AS markt_stand,
            EXISTS (SELECT 1 FROM kb_league_entry e WHERE e.kb_id = k.kb_id AND e.kind = 'kader') AS im_kader,
            (SELECT e.lineup_pos FROM kb_league_entry e WHERE e.kb_id = k.kb_id AND e.kind = 'kader' LIMIT 1) AS lineup_pos
-    FROM kb_player k WHERE k.player_id IS NOT NULL
+    FROM kb_player k
+    -- abgelaufene Kickbase-Angebote zählen nicht mehr, auch wenn der letzte Abruf älter ist
+    LEFT JOIN LATERAL (SELECT * FROM kb_league_entry e WHERE e.kb_id = k.kb_id AND e.kind = 'markt'
+                       AND (e.expires_at IS NULL OR e.expires_at > now()) LIMIT 1) mk ON true
+    WHERE k.player_id IS NOT NULL
     """
 )
 # Kickbase-Status: 0 fit, 1 verletzt, 2 angeschlagen, 4 Aufbautraining -> Faktor auf die Einsatzchance
@@ -234,6 +238,7 @@ def _aggregate(df: pd.DataFrame) -> pd.DataFrame:
         kb_punkte=("kb_punkte", lambda x: x.sum(min_count=1)), kb_id=("kb_id", "first"))
     agg["torbeteiligung"] = agg["tore"] + agg["vorlagen"]
     agg = agg.merge(kb.reset_index()[["player_id", "market_value", "mv_7d", "avg_points", "markt_preis", "markt_ablauf",
+                                      "markt_verkaeufer", "markt_seit", "markt_gebote", "markt_stand",
                                       "im_kader", "lineup_pos"]], on="player_id", how="left")
     agg["marktwert"] = agg["market_value"]
     agg["trend_7t"] = (agg["market_value"] / agg["mv_7d"] - 1).where(agg["mv_7d"] > 0)

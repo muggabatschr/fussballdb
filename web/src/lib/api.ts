@@ -334,8 +334,12 @@ export type KickbaseRow = {
   trend_7t: number | null;
   punkte_pro_mio: number | null;
   avg_points: number | null;
-  markt_preis: number | null;
-  markt_ablauf: number | null;
+  markt_preis: number | null; // Angebotspreis auf eurem Transfermarkt (Gebote können höher liegen)
+  markt_ablauf: string | null; // Ende des Angebots (nur Angebote von Kickbase selbst), ISO
+  markt_verkaeufer: string | null; // anbietender Manager, null = Kickbase
+  markt_seit: string | null; // eingestellt am, ISO
+  markt_gebote: number | null; // Zahl der Gebote
+  markt_stand: string | null; // letzter Abruf des Markts, ISO
   im_kader: boolean;
   aufgestellt?: boolean; // steht in der aktuellen Kickbase-Elf
 };
@@ -361,24 +365,26 @@ export type KickbaseLineup = {
   budget?: number | null; // negativ = am Spieltag keine Punkte
   max_spieler?: number | null;
   tausch?: KickbaseSwap[];
+  // Budget negativ: Verkäufe, die es mit dem kleinsten Punktverlust ausgleichen
+  ausgleich?: { verkaeufe: KickbaseSale[]; weniger_punkte: number | null; budget_danach: number | null; hinweis?: string } | null;
 };
 
-/** Verkauf an Kickbase zum Marktwert und Kauf vom Transfermarkt, der die beste Elf am meisten verbessert. */
+/** Kauf vom Transfermarkt, bezahlt aus Budget plus Verkauf von null, einem oder zwei Spielern an Kickbase
+ * (Marktwert), der die beste Elf am meisten verbessert. */
+export type KickbaseSale = { id: number; name: string; position: string; wert: number | null };
 export type KickbaseSwap = {
-  verkauf_id: number;
-  verkauf: string;
-  verkauf_position: string;
-  verkauf_wert: number | null;
+  verkaeufe: KickbaseSale[];
+  kauf_id: number;
   kauf: string;
   kauf_position: string;
   kauf_team: string;
   kauf_preis: number;
   kauf_punkte: number;
+  kauf_verkaeufer: string | null;
   mehr_punkte: number;
   formation_vorher: string | null;
   formation_nachher: string | null;
   budget_danach: number | null;
-  bezahlbar: boolean;
 };
 export const getKickbaseLineup = () => api<KickbaseLineup>("/kickbase/aufstellung");
 
@@ -388,6 +394,8 @@ export type KickbaseStatus = {
   gueltig_bis?: string | null;
   ligen?: { id: string; name: string }[];
   liga?: string | null;
+  markt_stand?: string | null; // letzter Abruf von Markt, Kader und Budget
+  naechster_abruf?: string | null; // „Aktualisieren“ erst wieder ab dann (Abruflimit), null = sofort
 };
 export const getKickbaseStatus = () => api<KickbaseStatus>("/kickbase/status");
 

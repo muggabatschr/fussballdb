@@ -48,8 +48,21 @@ function SwapLine({ s }: { s: KickbaseSwap }) {
   const formation = s.formation_nachher !== s.formation_vorher ? `, Formation ${s.formation_vorher} → ${s.formation_nachher}` : "";
   return (
     <li>
-      <span className="text-foreground">{s.verkauf}</span> ({s.verkauf_position}, {mio(s.verkauf_wert)}) verkaufen,{" "}
-      <span className="text-foreground">{s.kauf}</span> ({s.kauf_position}, {s.kauf_team}, ab {mio(s.kauf_preis)}) kaufen:{" "}
+      {s.verkaeufe.length ? (
+        <>
+          {s.verkaeufe.map((v, i) => (
+            <span key={v.id}>
+              {i > 0 && " und "}
+              <span className="text-foreground">{v.name}</span> ({v.position}, {mio(v.wert)})
+            </span>
+          ))}{" "}
+          verkaufen,{" "}
+        </>
+      ) : (
+        "ohne Verkauf "
+      )}
+      <span className="text-foreground">{s.kauf}</span> ({s.kauf_position}, {s.kauf_team}, ab {mio(s.kauf_preis)}
+      {s.kauf_verkaeufer ? ` von ${s.kauf_verkaeufer}` : ""}) kaufen:{" "}
       <span className="font-semibold text-foreground">+{num(s.mehr_punkte, 0)} Pkt</span>
       {formation}, Budget danach {mio(s.budget_danach)}
     </li>
@@ -67,6 +80,14 @@ export function KickbaseLineup({ l }: { l: Lineup }) {
         <p className={`rounded-md px-3 py-2 text-xs ${l.budget < 0 ? "bg-away/15 text-away" : "text-muted"}`}>
           Budget {mio(l.budget)}
           {l.budget < 0 && ": negativ. Liegt es beim Anpfiff unter 0, gibt es an diesem Spieltag keine Punkte."}
+          {l.ausgleich && l.ausgleich.verkaeufe.length > 0 && (
+            <>
+              {" "}Ausgleichen mit dem kleinsten Verlust: {l.ausgleich.verkaeufe.map((v) => `${v.name} (${v.position}, ${mio(v.wert)})`).join(" und ")}{" "}
+              verkaufen, beste Elf {l.ausgleich.weniger_punkte ? `−${num(l.ausgleich.weniger_punkte, 0)} Pkt` : "ohne Punktverlust"}, Budget danach{" "}
+              {mio(l.ausgleich.budget_danach)}.
+            </>
+          )}
+          {l.ausgleich?.hinweis && ` ${l.ausgleich.hinweis}`}
         </p>
       )}
       {l.ausfaelle.length > 0 && (
@@ -117,7 +138,7 @@ export function KickbaseLineup({ l }: { l: Lineup }) {
           <h2 className="whitespace-nowrap text-sm font-medium">Tauschvorschläge</h2>
           <ul className="space-y-1 text-xs text-muted">
             {l.tausch.slice(0, 5).map((s) => (
-              <SwapLine key={`${s.verkauf_id}-${s.kauf}`} s={s} />
+              <SwapLine key={s.kauf_id} s={s} />
             ))}
           </ul>
         </div>
@@ -125,9 +146,10 @@ export function KickbaseLineup({ l }: { l: Lineup }) {
 
       <p className="text-[11px] text-muted">
         Erwartete Kickbase-Punkte am nächsten Spieltag. Die beste Elf nimmt je Formation die besten fitten Spieler und
-        wählt die Formation mit der höchsten Summe. Tauschvorschläge: Verkauf an Kickbase zum Marktwert, Kauf zum
-        Angebotspreis auf dem Markt (Gebote können höher liegen), je verkauftem Spieler der Kauf, der die beste Elf am
-        meisten verbessert, nur wenn das Budget danach nicht negativ ist.
+        wählt die Formation mit der höchsten Summe. Tauschvorschläge: Käufe zum Angebotspreis auf dem Markt (Gebote
+        können höher liegen), bezahlt aus deinem Budget plus dem Verkauf von keinem, einem oder zwei Spielern an
+        Kickbase zum Marktwert; je Kaufspieler die Variante mit den meisten Punkten, nur wenn das Budget danach nicht
+        negativ ist und der Kader nicht über die Höchstzahl wächst.
       </p>
     </Card>
   );

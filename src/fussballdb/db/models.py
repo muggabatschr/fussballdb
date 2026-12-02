@@ -287,6 +287,10 @@ class KbLeagueEntry(Base):
     price: Mapped[float | None] = mapped_column(Float)
     expires_in: Mapped[int | None]  # Sekunden bis Ablauf des Angebots
     lineup_pos: Mapped[int | None]  # nur Kader: Platz 0–10 in der aufgestellten Elf, None = Bank
+    seller: Mapped[str | None] = mapped_column(String(60))  # nur Markt: anbietender Manager, None = Kickbase
+    listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # nur Markt: seit wann angeboten
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # nur Markt: Ablauf (Kickbase-Angebote)
+    offers: Mapped[int | None]  # nur Markt: Zahl der Gebote
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -436,6 +440,10 @@ class KbSession(Base):
 # Spalten, die nach dem ersten Anlegen dazugekommen sind (create_all ergänzt keine Spalten)
 MIGRATIONS = [
     "ALTER TABLE kb_league_entry ADD COLUMN IF NOT EXISTS lineup_pos integer",
+    "ALTER TABLE kb_league_entry ADD COLUMN IF NOT EXISTS seller varchar(60)",
+    "ALTER TABLE kb_league_entry ADD COLUMN IF NOT EXISTS listed_at timestamptz",
+    "ALTER TABLE kb_league_entry ADD COLUMN IF NOT EXISTS expires_at timestamptz",
+    "ALTER TABLE kb_league_entry ADD COLUMN IF NOT EXISTS offers integer",
     # Spielberichte (reports.py): Text, Volltextindex (Deutsch) und Embedding für die Suche
     "CREATE EXTENSION IF NOT EXISTS vector",
     """CREATE TABLE IF NOT EXISTS match_report (

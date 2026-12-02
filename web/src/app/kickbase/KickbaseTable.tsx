@@ -6,7 +6,7 @@ import { Card } from "@/components/Card";
 import { TeamLogo } from "@/components/TeamLogo";
 import { TeamName } from "@/components/TeamName";
 import type { KickbaseRow, KickbaseSwap } from "@/lib/api";
-import { num } from "@/lib/format";
+import { num, span } from "@/lib/format";
 import { Legend } from "@/components/Legend";
 
 const POSITIONS = ["alle", "TW", "ABW", "MF", "ST"] as const;
@@ -27,7 +27,20 @@ const mio = (v: number | null) => (v == null ? "–" : `${num(v / 1e6, 1)} Mio`)
 
 function swapTitle(s: KickbaseSwap): string {
   const f = s.formation_nachher !== s.formation_vorher ? `Formation ${s.formation_vorher} → ${s.formation_nachher}` : `Formation bleibt ${s.formation_nachher}`;
-  return `${s.verkauf} (${s.verkauf_position}) für ${mio(s.verkauf_wert)} an Kickbase, ${s.kauf} (${s.kauf_position}, ${s.kauf_team}) ab ${mio(s.kauf_preis)} kaufen: beste Elf +${num(s.mehr_punkte, 0)} erwartete Punkte, ${f}, Budget danach ${mio(s.budget_danach)}`;
+  const sold = s.verkaeufe.length
+    ? `${s.verkaeufe.map((v) => `${v.name} (${v.position}) für ${mio(v.wert)}`).join(" und ")} an Kickbase verkaufen, `
+    : "ohne Verkauf ";
+  return `${sold}${s.kauf} (${s.kauf_position}, ${s.kauf_team}) ab ${mio(s.kauf_preis)} kaufen: beste Elf +${num(s.mehr_punkte, 0)} erwartete Punkte, ${f}, Budget danach ${mio(s.budget_danach)}`;
+}
+
+/** Wer bietet an, wie lange schon, wie lange noch, wie viele Gebote. */
+function offerLine(r: KickbaseRow): string {
+  const now = Date.now();
+  const parts = [r.markt_verkaeufer ? `von ${r.markt_verkaeufer}` : "von Kickbase"];
+  if (r.markt_seit) parts.push(`seit ${span(now - Date.parse(r.markt_seit))}`);
+  if (r.markt_ablauf) parts.push(`noch ${span(Date.parse(r.markt_ablauf) - now)}`);
+  if (r.markt_gebote) parts.push(`${r.markt_gebote} ${r.markt_gebote === 1 ? "Gebot" : "Gebote"}`);
+  return parts.join(" · ");
 }
 
 function sellReasons(r: KickbaseRow, median: number): string[] {
@@ -54,8 +67,10 @@ export function KickbaseTable({ rows, matchdays, swaps = [] }: { rows: KickbaseR
   }, [withKb]);
   const buy = withKb
     // eigene Spieler, die du selbst auf den Markt gestellt hast, sind keine Kaufkandidaten
-    .filter((r) => r.markt_preis != null && !r.im_kader && !r.ausfall && r.einsatz >= 0.5 && r.punkte_pro_mio != null)
-    .sort((a, b) => b.punkte_pro_mio! - a.punkte_pro_mio!)
+    .filter((r) => r.markt_preis != null && r.markt_preis > 0 && !r.im_kader && !r.ausfall && r.einsatz >= 0.5)
+    // Punkte je Million Angebotspreis (nicht Marktwert): was der Kauf wirklich kostet
+    .map((r) => ({ ...r, pro_preis: r.kb_punkte! / (r.markt_preis! / 1e6) }))
+    .sort((a, b) => b.pro_preis - a.pro_preis)
     .slice(0, 5);
   const sell = withKb
     .filter((r) => r.im_kader)
@@ -74,6 +89,10 @@ export function KickbaseTable({ rows, matchdays, swaps = [] }: { rows: KickbaseR
   }, [rows, pos, scope, sort, hideOut]);
 
   const select = "rounded-lg border border-border bg-surface px-3 py-1.5 text-sm";
+  const stand = useMemo(() => {
+    const t = rows.map((r) => r.markt_stand).filter((x): x is string => !!x).sort().at(-1);
+    return t ? new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }) + " Uhr" : null;
+  }, [rows]);
   const horizon = matchdays === 1 ? "nächster Spieltag" : `nächste ${matchdays} Spieltage`;
   return (
     <div className="space-y-4">
@@ -83,29 +102,40 @@ export function KickbaseTable({ rows, matchdays, swaps = [] }: { rows: KickbaseR
           {buy.length ? (
             <ul className="space-y-1.5 text-sm">
               {buy.map((r) => (
-                <li key={r.player_id} className="flex items-center justify-between gap-2 whitespace-nowrap">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <TeamLogo name={r.team_name} size={16} />
-                    <span className="truncate">{r.name}</span>
-                    <span className="text-xs text-muted">{r.position}</span>
-                  </span>
-                  <span className="shrink-0 text-xs text-muted tabular">
-                    <span className="font-semibold text-foreground">{num(r.kb_punkte!, 0)} Pkt</span> · {num(r.punkte_pro_mio!, 1)}/Mio ·{" "}
-                    {mio(r.markt_preis)}
-                  </span>
+                <li key={r.player_id} className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <TeamLogo name={r.team_name} size={16} />
+                      <span className="truncate">{r.name}</span>
+                      <span className="text-xs text-muted">{r.position}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted tabular">
+                      <span className="font-semibold text-foreground" title={`Erwartete Kickbase-Punkte, ${horizon}`}>
+                        {num(r.kb_punkte!, 0)} Pkt
+                      </span>{" "}
+                      · <span title="Erwartete Punkte je Million Angebotspreis">{num(r.pro_preis, 1)} Pkt/Mio</span> ·{" "}
+                      <span title={`Angebotspreis; Marktwert ${mio(r.marktwert)}. Gebote können höher liegen.`}>
+                        Preis {mio(r.markt_preis)}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="truncate pl-[22px] text-xs text-muted" suppressHydrationWarning>
+                    {offerLine(r)}
+                  </p>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="text-sm text-muted">Keine einsatzfähigen Spieler mit Kickbase-Daten auf dem Markt.</p>
           )}
+          {stand && <p className="mt-2 text-[11px] text-muted">Markt von {stand}, lädt neu, wenn älter als 15 Minuten.</p>}
         </Card>
         <Card>
           <h2 className="mb-2 whitespace-nowrap text-sm font-medium">Verkaufskandidaten in deinem Kader</h2>
           {sell.length ? (
             <ul className="space-y-1.5 text-sm">
               {sell.map(({ r, reasons }) => {
-                const swap = swaps.find((s) => s.verkauf_id === r.player_id);
+                const swap = swaps.find((s) => s.verkaeufe.some((v) => v.id === r.player_id));
                 return (
                   <li key={r.player_id} className="space-y-0.5">
                     <div className="flex items-center justify-between gap-2 whitespace-nowrap">
@@ -119,7 +149,8 @@ export function KickbaseTable({ rows, matchdays, swaps = [] }: { rows: KickbaseR
                     </div>
                     {swap && (
                       <p className="truncate pl-[22px] text-xs text-muted" title={swapTitle(swap)}>
-                        → {swap.kauf} ({swap.kauf_position}, ab {mio(swap.kauf_preis)}): +{num(swap.mehr_punkte, 0)} Pkt
+                        → {swap.verkaeufe.length > 1 ? `mit ${swap.verkaeufe.filter((v) => v.id !== r.player_id).map((v) => v.name).join(", ")} ` : ""}
+                        {swap.kauf} ({swap.kauf_position}, ab {mio(swap.kauf_preis)}): +{num(swap.mehr_punkte, 0)} Pkt
                         {swap.formation_nachher !== swap.formation_vorher ? `, ${swap.formation_nachher}` : ""}
                       </p>
                     )}
